@@ -2,30 +2,15 @@
 // Copyright (c) 2026 Pasquale Convertini <pasqualeconvertini95@gmail.com>
 
 import { describe, expect, test } from "bun:test";
+import { fakeDataTransfer } from "../../../../test/fakes/data-transfer";
 import { extractDroppedImages, hasSupportedDropPayload } from "./drop-items";
-
-/**
- * Builds a minimal DataTransfer-like object for drop helper unit tests.
- *
- * @param options MIME types, files and items to expose
- * @returns a fake DataTransfer
- */
-function fakeDataTransfer(options: {
-  types?: readonly string[];
-  files?: readonly File[];
-  items?: readonly { kind: string; type: string; getAsFile: () => File | null }[];
-}): DataTransfer {
-  return {
-    types: options.types ?? [],
-    files: (options.files ?? []) as unknown as FileList,
-    items: (options.items ?? []) as unknown as DataTransferItemList,
-  } as unknown as DataTransfer;
-}
 
 describe("hasSupportedDropPayload", () => {
   test("accepts a drag that carries files", () => {
     // Arrange: a drag payload with one file.
-    const filesPayload = fakeDataTransfer({ types: ["Files"] });
+    const filesPayload = fakeDataTransfer({
+      files: [new File(["img"], "shot.png", { type: "image/png" })],
+    });
 
     // Act: check the payload for support.
     const verdict = hasSupportedDropPayload(filesPayload);
@@ -36,7 +21,9 @@ describe("hasSupportedDropPayload", () => {
 
   test("rejects plain text drags and missing data transfer", () => {
     // Arrange: a plain-text drag payload.
-    const textPayload = fakeDataTransfer({ types: ["text/plain", "text/html"] });
+    const textPayload = fakeDataTransfer({
+      data: { "text/plain": "hello", "text/html": "<b>hello</b>" },
+    });
 
     // Act: check both null and plain-text payloads.
     const nullVerdict = hasSupportedDropPayload(null);
@@ -54,10 +41,7 @@ describe("extractDroppedImages", () => {
     const png = new File(["png"], "shot.png", { type: "image/png" });
     const webp = new File(["webp"], "diagram.webp", { type: "image/webp" });
     const csv = new File(["a,b"], "data.csv", { type: "text/csv" });
-    const dataTransfer = fakeDataTransfer({
-      types: ["Files"],
-      files: [png, csv, webp],
-    });
+    const dataTransfer = fakeDataTransfer({ files: [png, csv, webp] });
 
     // Act: extract dropped images.
     const result = extractDroppedImages(dataTransfer);
@@ -70,8 +54,6 @@ describe("extractDroppedImages", () => {
     // Arrange: an image exposed only through dataTransfer.items.
     const jpg = new File(["jpg"], "photo.jpg", { type: "image/jpeg" });
     const dataTransfer = fakeDataTransfer({
-      types: ["Files"],
-      files: [],
       items: [
         { kind: "string", type: "text/plain", getAsFile: () => null },
         { kind: "file", type: "image/jpeg", getAsFile: () => jpg },

@@ -4,6 +4,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, test } from "bun:test";
 import { Profiler } from "react";
+import { fakeDataTransfer } from "../../../../test/fakes/data-transfer";
 import { btwTopic, readySnapshot, settledSession } from "../../../../test/fixtures/host-state";
 import { model } from "../../../../test/fixtures/webview";
 import {
@@ -2376,7 +2377,9 @@ describe("Composer drag and drop", () => {
     render(<Composer store={store} />);
     const composer = document.querySelector(".omp-composer") as HTMLDivElement;
     const textarea = screen.getByRole("textbox");
-    const dataTransfer = { types: ["Files"], dropEffect: "none" };
+    const dataTransfer = fakeDataTransfer({
+      files: [new File(["img"], "shot.png", { type: "image/png" })],
+    });
 
     // Act: enter the composer, move across its child textarea, then leave the composer.
     fireEvent.dragEnter(composer, { dataTransfer });
@@ -2400,12 +2403,7 @@ describe("Composer drag and drop", () => {
     const textarea = screen.getByRole("textbox");
     const first = new File(["img1"], "one.png", { type: "image/png" });
     const second = new File(["img2"], "two.webp", { type: "image/webp" });
-    const dataTransfer = {
-      types: ["Files"],
-      files: [first, second],
-      items: [],
-      getData: () => "",
-    };
+    const dataTransfer = fakeDataTransfer({ files: [first, second] });
 
     // Act: drop the images on the text, then add to the draft and send it.
     fireEvent.drop(textarea, { dataTransfer });
@@ -2434,7 +2432,7 @@ describe("Composer drag and drop", () => {
     render(<Composer store={store} />);
     const composer = document.querySelector(".omp-composer") as HTMLDivElement;
     const csv = new File(["a,b"], "data.csv", { type: "text/csv" });
-    const dataTransfer = { types: ["Files"], files: [csv], items: [] };
+    const dataTransfer = fakeDataTransfer({ files: [csv] });
 
     // Act: drop the file outside the text.
     const isLeftAlone = fireEvent.drop(composer, { dataTransfer });
@@ -2448,7 +2446,7 @@ describe("Composer drag and drop", () => {
     const store = createStore();
     render(<Composer store={store} />);
     const composer = document.querySelector(".omp-composer") as HTMLDivElement;
-    const textDrag = { types: ["text/plain"], files: [], items: [], getData: () => "hello" };
+    const textDrag = fakeDataTransfer({ data: { "text/plain": "hello" } });
 
     // Act: drag plain text over the composer.
     fireEvent.dragEnter(composer, { dataTransfer: textDrag });
@@ -2462,11 +2460,9 @@ describe("Composer drag and drop", () => {
     const store = createStore({ connectionState: "dead" });
     render(<Composer store={store} />);
     const composer = document.querySelector(".omp-composer") as HTMLDivElement;
-    const imageDrag = {
-      types: ["Files"],
+    const imageDrag = fakeDataTransfer({
       files: [new File(["img"], "shot.png", { type: "image/png" })],
-      items: [],
-    };
+    });
 
     // Act: drag and drop an image onto the read-only composer.
     fireEvent.dragEnter(composer, { dataTransfer: imageDrag });
@@ -2491,11 +2487,9 @@ describe("Composer drag and drop", () => {
     });
     render(<Composer store={store} />);
     const composer = document.querySelector(".omp-composer") as HTMLDivElement;
-    const imageDrag = {
-      types: ["Files"],
+    const imageDrag = fakeDataTransfer({
       files: [new File(["img"], "shot.png", { type: "image/png" })],
-      items: [],
-    };
+    });
 
     // Act: drag and drop an image onto the subagent composer.
     fireEvent.dragEnter(composer, { dataTransfer: imageDrag });
@@ -2514,11 +2508,9 @@ describe("Composer drag and drop", () => {
     });
     render(<Composer store={store} />);
     const composer = document.querySelector(".omp-composer") as HTMLDivElement;
-    const imageDrag = {
-      types: ["Files"],
+    const imageDrag = fakeDataTransfer({
       files: [new File(["img"], "shot.png", { type: "image/png" })],
-      items: [],
-    };
+    });
 
     // Act: drag and drop an image onto the side-question composer.
     fireEvent.dragEnter(composer, { dataTransfer: imageDrag });
