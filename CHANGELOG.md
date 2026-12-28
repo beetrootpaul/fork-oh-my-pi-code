@@ -6,7 +6,7 @@ All notable changes to Oh My Pi Code are listed here. The format follows [Keep a
 
 ### Changed
 
-- The agent's steps now read as short lines, each with its tool's icon, the same one as its button in the dock, that changes color while the tool runs and turns green when it succeeds. A line such as **Worked for 8.2s** closes them once the agent answers. Click a line or its icon, which stands out as you point at it, to open or close the step. The newest step shows its whole card until the next one arrives, and longer runs hold their older steps behind a counter you can open.
+- The agent's steps now read as short lines, each with its tool's icon, the same one as its button in the dock, that changes color while the tool runs and turns green when it succeeds. A line such as **Worked for 8.2s** closes them once the agent answers. Click a line or its icon, which stands out as you point at it, to open or close the step. The newest step shows its whole card until the next one arrives, tools that run at the same time all stay open until they end, and longer runs hold their older steps behind a counter you can open.
 - What the agent is doing, such as working, compacting or waiting for your approval, now shows on a line above the message box with the running time, so it stays in view while you scroll.
 - Thinking reads as plain text along a line, with a dot for each new thought. Thoughts in a row form one block that scrolls and fades where it hides text; its icon closes it and opens it again in full. New thoughts, replies and side answers are typed out one after the other, from the first letter and at an even pace.
 - A command in the background shows its output live and stays marked as running until it ends, also after the agent answered, instead of turning green at once. Waiting for it no longer adds a step: a wait shows only when it is for something else, named after the job, or as a list of jobs with their state above the full result.
@@ -18,6 +18,7 @@ All notable changes to Oh My Pi Code are listed here. The format follows [Keep a
 - A new pane slides in from the side it opens on, and a closed one slides back out, while the other panes grow or shrink with it. Resizing a pane and switching tabs are also smoother in long chats ([#51](https://github.com/pasquale95/oh-my-pi-code/issues/51)).
 - The focused pane, also when it is the only one, has a thin line under its title bar instead of a frame, with a soft glow that fades into the title. The selected tab has the same line ([#52](https://github.com/pasquale95/oh-my-pi-code/issues/52)).
 - In a pane that is not the focused one, the message box shrinks to one line, so the chat gets more room. The controls below it, such as the model, stay in view, and so do the start of your draft, attachments and queued messages.
+- Files, issues, pull requests, commands and skills now read as an icon and a short bold name inside your text, such as `app.ts:10-24` or `my-repo #64`, both while you type and in sent messages. Each kind has its own icon, and issues and pull requests have GitHub's green. Click an issue or pull request to open it on GitHub. In the message box, one Backspace removes a whole reference, and undo also takes back a file or selection you added from the editor. Files you mention in the text no longer show a second time as a card above it.
 
 ### Fixed
 
