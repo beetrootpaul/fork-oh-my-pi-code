@@ -2368,3 +2368,164 @@ describe("Composer thinking shortcut", () => {
     expect(store.sentIntents).toEqual([]);
   });
 });
+
+describe("Composer drag and drop", () => {
+  test("drag-over highlights the composer across nested children and clears on leave", () => {
+    // Arrange: render a connected composer.
+    const store = createStore();
+    render(<Composer store={store} />);
+    const composer = document.querySelector(".omp-composer") as HTMLDivElement;
+    const textarea = screen.getByRole("textbox");
+    const dataTransfer = { types: ["Files"], dropEffect: "none" };
+
+    // Act: enter the composer, move across its child textarea, then leave the composer.
+    fireEvent.dragEnter(composer, { dataTransfer });
+    const afterOuterEnter = composer.hasAttribute("data-drag-over");
+    fireEvent.dragEnter(textarea, { dataTransfer });
+    fireEvent.dragLeave(textarea, { dataTransfer });
+    const afterChildLeave = composer.hasAttribute("data-drag-over");
+    fireEvent.dragLeave(composer, { dataTransfer });
+    const afterOuterLeave = composer.hasAttribute("data-drag-over");
+
+    // Assert: the highlight stays active across the child leave and clears on the outer leave.
+    expect(afterOuterEnter).toBe(true);
+    expect(afterChildLeave).toBe(true);
+    expect(afterOuterLeave).toBe(false);
+  });
+
+  test("dropping image files attaches them to the next prompt", async () => {
+    // Arrange: render a connected composer and prepare two dropped image files.
+    const store = createStore();
+    render(<Composer store={store} />);
+    const textarea = screen.getByRole("textbox");
+    const first = new File(["img1"], "one.png", { type: "image/png" });
+    const second = new File(["img2"], "two.webp", { type: "image/webp" });
+    const dataTransfer = {
+      types: ["Files"],
+      files: [first, second],
+      items: [],
+      getData: () => "",
+    };
+
+    // Act: drop the images on the text, then add to the draft and send it.
+    fireEvent.drop(textarea, { dataTransfer });
+    await screen.findByRole("button", { name: "Remove image 2" });
+    const draftAfterDrop = draftOf(textarea);
+    typeDraft(textarea, "Compare these");
+    fireEvent.keyDown(textarea, { key: "Enter" });
+
+    // Assert: the files left no text in the draft, and both images ride along with the prompt.
+    expect(draftAfterDrop).toBe("");
+    expect(store.sentIntents).toEqual([
+      {
+        kind: "prompt",
+        text: "Compare these",
+        images: [
+          { type: "image", data: "aW1nMQ==", mimeType: "image/png" },
+          { type: "image", data: "aW1nMg==", mimeType: "image/webp" },
+        ],
+      },
+    ]);
+  });
+
+  test("leaves a drop without images to the message box", () => {
+    // Arrange: render a connected composer and prepare a drag payload with a CSV file.
+    const store = createStore();
+    render(<Composer store={store} />);
+    const composer = document.querySelector(".omp-composer") as HTMLDivElement;
+    const csv = new File(["a,b"], "data.csv", { type: "text/csv" });
+    const dataTransfer = { types: ["Files"], files: [csv], items: [] };
+
+    // Act: drop the file outside the text.
+    const isLeftAlone = fireEvent.drop(composer, { dataTransfer });
+
+    // Assert: the composer does not consume the drop.
+    expect(isLeftAlone).toBe(true);
+  });
+
+  test("ignores plain text drags without activating the drop zone", () => {
+    // Arrange: render a connected composer and prepare a plain-text drag payload.
+    const store = createStore();
+    render(<Composer store={store} />);
+    const composer = document.querySelector(".omp-composer") as HTMLDivElement;
+    const textDrag = { types: ["text/plain"], files: [], items: [], getData: () => "hello" };
+
+    // Act: drag plain text over the composer.
+    fireEvent.dragEnter(composer, { dataTransfer: textDrag });
+
+    // Assert: the drop zone does not highlight.
+    expect(composer.hasAttribute("data-drag-over")).toBe(false);
+  });
+
+  test("ignores image drops when the composer is read-only", () => {
+    // Arrange: render a disconnected composer and prepare an image drag payload.
+    const store = createStore({ connectionState: "dead" });
+    render(<Composer store={store} />);
+    const composer = document.querySelector(".omp-composer") as HTMLDivElement;
+    const imageDrag = {
+      types: ["Files"],
+      files: [new File(["img"], "shot.png", { type: "image/png" })],
+      items: [],
+    };
+
+    // Act: drag and drop an image onto the read-only composer.
+    fireEvent.dragEnter(composer, { dataTransfer: imageDrag });
+    const isLeftAlone = fireEvent.drop(composer, { dataTransfer: imageDrag });
+
+    // Assert: the drop zone stays inactive and the drop is not consumed.
+    expect(composer.hasAttribute("data-drag-over")).toBe(false);
+    expect(isLeftAlone).toBe(true);
+  });
+
+  test("ignores image drops in a subagent view", () => {
+    // Arrange: render a running subagent view and prepare an image drag payload.
+    const store = createStore({
+      subagents: [{ id: "Scout", index: 0, agent: "scout", status: "running" }],
+      subagentView: {
+        path: ["Scout"],
+        available: true,
+        entries: [],
+        activeTools: [],
+        senders: {},
+      },
+    });
+    render(<Composer store={store} />);
+    const composer = document.querySelector(".omp-composer") as HTMLDivElement;
+    const imageDrag = {
+      types: ["Files"],
+      files: [new File(["img"], "shot.png", { type: "image/png" })],
+      items: [],
+    };
+
+    // Act: drag and drop an image onto the subagent composer.
+    fireEvent.dragEnter(composer, { dataTransfer: imageDrag });
+    const isLeftAlone = fireEvent.drop(composer, { dataTransfer: imageDrag });
+
+    // Assert: the drop zone stays inactive and the drop is not consumed.
+    expect(composer.hasAttribute("data-drag-over")).toBe(false);
+    expect(isLeftAlone).toBe(true);
+  });
+
+  test("ignores image drops while a side-question topic is open", () => {
+    // Arrange: render a composer with an open side-question topic and an image drag payload.
+    const store = createStore({
+      btwTopics: [btwTopic()],
+      btwOpenTopicId: "topic-1",
+    });
+    render(<Composer store={store} />);
+    const composer = document.querySelector(".omp-composer") as HTMLDivElement;
+    const imageDrag = {
+      types: ["Files"],
+      files: [new File(["img"], "shot.png", { type: "image/png" })],
+      items: [],
+    };
+
+    // Act: drag and drop an image onto the side-question composer.
+    fireEvent.dragEnter(composer, { dataTransfer: imageDrag });
+    const isLeftAlone = fireEvent.drop(composer, { dataTransfer: imageDrag });
+
+    // Assert: the drop zone stays inactive and the drop is not consumed.
+    expect(composer.hasAttribute("data-drag-over")).toBe(false);
+    expect(isLeftAlone).toBe(true);
+  });
+});

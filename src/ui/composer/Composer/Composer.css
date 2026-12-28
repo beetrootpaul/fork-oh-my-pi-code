@@ -59,6 +59,11 @@
   --omp-cut-top: 0px;
 }
 
+/* A drag over the composer keeps its outline unbroken around the top edge. */
+.omp-composer[data-drag-over]:has(.omp-context-meter)::before {
+  --omp-cut-top: 0px;
+}
+
 /* Focus draws the outline in the accent with a faded halo around it, so the dock
    glows. A finished subagent takes no input, so focusing it is not highlighted. */
 .omp-composer:not([data-idle]):focus-within::before {
@@ -134,6 +139,28 @@
 
 @media (forced-colors: active) {
   .omp-composer[data-dictating]::before {
+    border-color: Highlight;
+  }
+}
+
+/* A drag the composer can take highlights it as a drop target. */
+.omp-composer[data-drag-over] {
+  background: color-mix(in srgb, var(--omp-composer-accent) 8%, var(--omp-input-bg));
+}
+
+.omp-composer[data-drag-over]::before {
+  border-style: dashed;
+  border-width: 1.5px;
+  border-color: var(--omp-composer-accent);
+  box-shadow: 0 0 8px 1px color-mix(in srgb, var(--omp-accent-start) 40%, transparent);
+}
+
+:is(.vscode-high-contrast, .vscode-high-contrast-light) .omp-composer[data-drag-over]::before {
+  box-shadow: none;
+}
+
+@media (forced-colors: active) {
+  .omp-composer[data-drag-over]::before {
     border-color: Highlight;
   }
 }

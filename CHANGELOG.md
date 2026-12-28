@@ -4,6 +4,10 @@ All notable changes to Oh My Pi Code are listed here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- Drag and drop images from your computer (for example from Finder or the macOS Dock) into the message box to attach them to your next prompt ([#72](https://github.com/pasquale95/oh-my-pi-code/issues/72)).
+
 ## [1.3.1] - 2026-12-31
 
 ### Added

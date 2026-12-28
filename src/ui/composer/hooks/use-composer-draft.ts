@@ -82,7 +82,9 @@ interface ComposerDraft {
   readonly attachFile: (path: string) => void;
   // Removes an attached path from the draft.
   readonly removeFile: (path: string) => void;
-  // Removes a pasted image by its position.
+  // Appends one or more image files to the draft.
+  readonly addImages: (files: readonly File[]) => void;
+  // Removes a pasted or dropped image by its position.
   readonly removeImage: (index: number) => void;
   // Routes a paste into an image attachment or normal text.
   readonly onPaste: (event: ClipboardEvent<HTMLElement>) => void;
@@ -218,6 +220,23 @@ export function useComposerDraft(
     setImages((previous) => previous.filter((_, imageIndex) => imageIndex !== index));
   }, []);
 
+  // Read one or more image files into the main draft's image list.
+  const addImages = useCallback(
+    (files: readonly File[]) => {
+      // A subagent and a side question take text only, so images stay out of their draft.
+      if (files.length === 0 || subagentId !== undefined || topicId !== undefined) {
+        return;
+      }
+      void Promise.all(files.map(async (file) => readImage(file))).then((loaded) => {
+        const valid = loaded.filter((image): image is ImageContent => image !== undefined);
+        if (valid.length > 0) {
+          setImages((previous) => [...previous, ...valid]);
+        }
+      });
+    },
+    [subagentId, topicId],
+  );
+
   // Read pasted images without inserting their clipboard filename.
   const onPaste = useCallback(
     (event: ClipboardEvent<HTMLElement>) => {
@@ -230,13 +249,9 @@ export function useComposerDraft(
       }
 
       event.preventDefault();
-      void readImage(file).then((image) => {
-        if (image) {
-          setImages((previous) => [...previous, image]);
-        }
-      });
+      addImages([file]);
     },
-    [subagentId, topicId],
+    [subagentId, topicId, addImages],
   );
 
   // Serialize only explicit attachments and preserve disconnected drafts.
@@ -346,6 +361,7 @@ export function useComposerDraft(
     attachedPaths,
     attachFile,
     removeFile,
+    addImages,
     removeImage,
     onPaste,
     send,

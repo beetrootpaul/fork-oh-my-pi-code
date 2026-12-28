@@ -30,6 +30,7 @@ import { withExtensionCommands } from "../helpers/extension-commands";
 import type { MessageInputHandle } from "../helpers/message-editor";
 import { useCompletionPalette } from "../hooks/use-completion-palette";
 import { useComposerDraft } from "../hooks/use-composer-draft";
+import { useComposerDrop } from "../hooks/use-composer-drop";
 import { usePromptHistory } from "../hooks/use-prompt-history";
 import { useSideQuestion } from "../hooks/use-side-question";
 
@@ -422,6 +423,14 @@ export const Composer = memo(function Composer({
     }
   };
 
+  // Track drag-and-drop highlighting and route dropped images into the draft.
+  const canDrop = !isReadOnly && !isTopicMode && subagentId === undefined;
+  const drop = useComposerDrop({
+    canDrop,
+    addImages: draft.addImages,
+    inputRef,
+  });
+
   // Picked files join the draft as attachments; a failed or cancelled picker leaves it as it is.
   const attachPickedFiles = () => {
     void store.pickFiles().then(
@@ -446,6 +455,7 @@ export const Composer = memo(function Composer({
       className="omp-composer"
       data-idle={isSubagentIdle || undefined}
       data-dictating={dictationState === "recording" || undefined}
+      data-drag-over={(canDrop && drop.isDragOver) || undefined}
       style={
         dictationState === "recording" && dictation?.level !== undefined
           ? ({
@@ -455,6 +465,10 @@ export const Composer = memo(function Composer({
           : undefined
       }
       onKeyDown={side.onBoundaryKeyDown}
+      onDragEnter={drop.onDragEnter}
+      onDragOver={drop.onDragOver}
+      onDragLeave={drop.onDragLeave}
+      onDropCapture={drop.onDropCapture}
     >
       {/* An open topic names its opening question above the input, where the main attachments were. */}
       {isTopicMode ? (
