@@ -26,7 +26,7 @@
 </p>
 
 <p align="center">
-  <img src="./docs/assets/gifs/overview.gif" alt="Oh My Pi Code in VS Code: several chat panes running agents side by side" width="900">
+  <img src="./docs/assets/gifs/overview.gif" alt="Oh My Pi Code in VS Code: fixing selected code, approving a plan and a command, steering the agent, following a goal, and running subagents and side-by-side chats" width="900">
 </p>
 
 ## Table of contents <!-- omit in toc -->
@@ -74,7 +74,7 @@ When `omp` asks before it runs a tool, or asks you a question, the request shows
 Send the selection or the current file, mention files with `@` and GitHub issues with `#`, and review the edits in the chat. [Editor context](https://pasquale95.github.io/oh-my-pi-code/guides/editor-context/)
 
 <p align="center">
-  <img src="./docs/assets/gifs/editor-context.gif" alt="Selected lines in the editor sent to the chat, and the answer with a diagram" width="880">
+  <img src="./docs/assets/gifs/editor-context.gif" alt="Selected lines in the editor sent to the chat with a test file, and the agent fixing the bug" width="880">
 </p>
 
 ## Run several agents side by side
@@ -82,7 +82,7 @@ Send the selection or the current file, mention files with `@` and GitHub issues
 Open more chats in tabs or split panes. Each one runs its own session. [Tabs and split panes](https://pasquale95.github.io/oh-my-pi-code/guides/tabs-and-panes/)
 
 <p align="center">
-  <img src="./docs/assets/gifs/split-panes.gif" alt="Two chat panes side by side, each with its own conversation" width="880">
+  <img src="./docs/assets/gifs/split-panes.gif" alt="Two chat panes side by side, each running its own agent" width="880">
 </p>
 
 ## Follow the subagents
@@ -90,7 +90,7 @@ Open more chats in tabs or split panes. Each one runs its own session. [Tabs and
 See the helper agents that `omp` starts while they work, and talk to any of them directly. [Subagents](https://pasquale95.github.io/oh-my-pi-code/guides/subagents/)
 
 <p align="center">
-  <img src="./docs/assets/gifs/subagents.gif" alt="The Subagents panel listing three helper agents, two of them still working" width="880">
+  <img src="./docs/assets/gifs/subagents.gif" alt="The Subagents panel listing three subagents and their status" width="880">
 </p>
 
 ## Ask on the side
