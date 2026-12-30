@@ -40,7 +40,8 @@
 - [Ask on the side](#ask-on-the-side)
 - [Go back and branch](#go-back-and-branch)
 - [Use the commands you know](#use-the-commands-you-know)
-- [Also included](#also-included)
+- [Run it in a container](#run-it-in-a-container)
+- [Speak your prompt](#speak-your-prompt)
 - [Requirements](#requirements)
 - [Install](#install)
   - [From the marketplace](#from-the-marketplace)
@@ -117,12 +118,21 @@ Type `/` for the `omp` slash commands and your skills, plus some commands made f
   <img src="./docs/assets/gifs/slash-commands.gif" alt="The slash command menu open in the chat" width="880">
 </p>
 
-## Also included
+## Run it in a container
 
-The extension also has these features:
+Run `omp` and its tools in Docker or Podman, with workspace folders mounted automatically and optional extra mounts. [Container mode](https://pasquale95.github.io/oh-my-pi-code/guides/container-mode/)
 
-- **[Container mode](https://pasquale95.github.io/oh-my-pi-code/guides/container-mode/)**: run `omp` and its tools in Docker or Podman, with workspace folders mounted automatically and optional extra mounts.
-- **[Dictation](https://pasquale95.github.io/oh-my-pi-code/guides/dictation/)**: speak a prompt, check the text, send it.
+<p align="center">
+  <img src="./docs/assets/gifs/container-mode.gif" alt="Switching a chat to a Podman container, checking its mounts, and the agent answering from Linux" width="880">
+</p>
+
+## Speak your prompt
+
+Dictate a prompt with your microphone, check the text, and send it. [Dictation](https://pasquale95.github.io/oh-my-pi-code/guides/dictation/)
+
+<p align="center">
+  <img src="./docs/assets/gifs/dictation.gif" alt="A spoken question appearing as text in the message box, then sent to the agent" width="880">
+</p>
 
 ## Requirements
 
