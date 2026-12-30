@@ -4,6 +4,8 @@ All notable changes to Oh My Pi Code are listed here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-30
+
 ### Changed
 
 - The agent's steps now read as short lines, each with its tool's icon, the same one as its button in the dock, that changes color while the tool runs and turns green when it succeeds. A line such as **Worked for 8.2s** closes them once the agent answers. Click a line or its icon, which stands out as you point at it, to open or close the step. The newest step shows its whole card until the next one arrives, tools that run at the same time all stay open until they end, and longer runs hold their older steps behind a counter you can open.
