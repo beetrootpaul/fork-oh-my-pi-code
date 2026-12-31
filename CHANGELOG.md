@@ -4,6 +4,10 @@ All notable changes to Oh My Pi Code are listed here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- You can now hold **Shift** and drop PNG, JPEG, GIF and WebP images from your system onto the message box to attach them. Dropping any other file, including SVG, shows a message pointing to the **+** button so you can attach it there ([#72](https://github.com/pasquale95/oh-my-pi-code/issues/72)).
+
 ## [1.3.1] - 2026-12-31
 
 ### Added

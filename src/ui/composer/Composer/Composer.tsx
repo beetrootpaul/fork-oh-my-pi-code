@@ -30,6 +30,7 @@ import { withExtensionCommands } from "../helpers/extension-commands";
 import type { MessageInputHandle } from "../helpers/message-editor";
 import { useCompletionPalette } from "../hooks/use-completion-palette";
 import { useComposerDraft } from "../hooks/use-composer-draft";
+import { useImageDrop } from "../hooks/use-image-drop";
 import { usePromptHistory } from "../hooks/use-prompt-history";
 import { useSideQuestion } from "../hooks/use-side-question";
 
@@ -194,6 +195,12 @@ export const Composer = memo(function Composer({
     isSubagentIdle ||
     isNavigating ||
     dictationState !== undefined;
+  const imageDrop = useImageDrop({
+    canDrop: isMainScope && !isTopicMode && !isReadOnly,
+    shouldClearNotice: subagentId !== undefined || isTopicMode,
+    onAttachImages: draft.attachImages,
+    onFocusInput: () => inputRef.current?.focus(),
+  });
   const cycleThinkingRef = useRef<(() => void) | null>(null);
 
   // The final text of a capture goes into the main draft once, ahead of any editor context added
@@ -446,6 +453,7 @@ export const Composer = memo(function Composer({
       className="omp-composer"
       data-idle={isSubagentIdle || undefined}
       data-dictating={dictationState === "recording" || undefined}
+      data-drag-over={imageDrop.isDragOver || undefined}
       style={
         dictationState === "recording" && dictation?.level !== undefined
           ? ({
@@ -455,6 +463,7 @@ export const Composer = memo(function Composer({
           : undefined
       }
       onKeyDown={side.onBoundaryKeyDown}
+      {...imageDrop.handlers}
     >
       {/* An open topic names its opening question above the input, where the main attachments were. */}
       {isTopicMode ? (
@@ -522,6 +531,17 @@ export const Composer = memo(function Composer({
         />
       ) : null}
       {!isReadOnly && !isTopicMode ? <CompletionPalette palette={palette} /> : null}
+      {imageDrop.dropNotice && subagentId === undefined && !isTopicMode ? (
+        <div className="omp-drop-notice" role="status">
+          <span>{imageDrop.dropNotice}</span>
+          <ChipAction
+            icon="close"
+            aria-label={l10n.t("Dismiss message")}
+            title={l10n.t("Dismiss message")}
+            onClick={imageDrop.dismissNotice}
+          />
+        </div>
+      ) : null}
       <MessageInput
         text={dictationState === undefined ? draft.text : (dictation?.text ?? "")}
         readOnly={isReadOnly}

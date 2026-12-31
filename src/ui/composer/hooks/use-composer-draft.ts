@@ -19,6 +19,18 @@ import { runExtensionCommand, type LocalPicker } from "../helpers/extension-comm
 import { formatMention } from "../helpers/highlight-mentions";
 import type { MessageInputHandle } from "../helpers/message-editor";
 
+const DROPPABLE_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+
+/**
+ * Reports whether a dropped file is one of the image types the composer accepts.
+ *
+ * @param file the dropped file to check
+ * @returns true when the file MIME type is PNG, JPEG, GIF, or WebP
+ */
+export function isSupportedDroppedImage(file: File): boolean {
+  return DROPPABLE_IMAGE_TYPES.has(file.type);
+}
+
 /**
  * Reads an image file as base64 content.
  *
@@ -82,6 +94,8 @@ interface ComposerDraft {
   readonly attachFile: (path: string) => void;
   // Removes an attached path from the draft.
   readonly removeFile: (path: string) => void;
+  // Appends dropped image files to the draft in drop order.
+  readonly attachImages: (files: readonly File[]) => void;
   // Removes a pasted image by its position.
   readonly removeImage: (index: number) => void;
   // Routes a paste into an image attachment or normal text.
@@ -218,6 +232,24 @@ export function useComposerDraft(
     setImages((previous) => previous.filter((_, imageIndex) => imageIndex !== index));
   }, []);
 
+  // Read dropped image files and append successful reads in drop order.
+  const attachImages = useCallback(
+    (files: readonly File[]) => {
+      // A subagent and a side question take text only, so dropped images stay out of their draft.
+      if (files.length === 0 || subagentId !== undefined || topicId !== undefined) {
+        return;
+      }
+
+      void Promise.all(files.map(readImage)).then((results) => {
+        const loaded = results.filter((image): image is ImageContent => image !== undefined);
+        if (loaded.length > 0) {
+          setImages((previous) => [...previous, ...loaded]);
+        }
+      });
+    },
+    [subagentId, topicId],
+  );
+
   // Read pasted images without inserting their clipboard filename.
   const onPaste = useCallback(
     (event: ClipboardEvent<HTMLElement>) => {
@@ -346,6 +378,7 @@ export function useComposerDraft(
     attachedPaths,
     attachFile,
     removeFile,
+    attachImages,
     removeImage,
     onPaste,
     send,

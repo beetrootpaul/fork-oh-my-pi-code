@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Pasquale Convertini <pasqualeconvertini95@gmail.com>
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { Profiler } from "react";
 import { btwTopic, readySnapshot, settledSession } from "../../../../test/fixtures/host-state";
 import { model } from "../../../../test/fixtures/webview";
@@ -2366,5 +2366,279 @@ describe("Composer thinking shortcut", () => {
     expect(screen.getByRole("listbox")).toBeTruthy();
     expect(screen.queryByRole("dialog", { name: "Pick a model" })).toBeNull();
     expect(store.sentIntents).toEqual([]);
+  });
+});
+
+describe("Composer image drag-and-drop", () => {
+  /**
+   * Builds a cancelable drag or drop event carrying the given files and transfer types.
+   *
+   * @param type the DOM event name
+   * @param files the dropped files
+   * @param types the declared DataTransfer types
+   * @returns the constructed event with a mock dataTransfer object
+   */
+  function createDragEvent(
+    type: "dragenter" | "dragover" | "dragleave" | "drop",
+    files: readonly File[] = [],
+    types: readonly string[] = ["Files"],
+  ): Event {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", {
+      value: {
+        files,
+        types,
+        dropEffect: "none",
+      },
+    });
+    return event;
+  }
+
+  test("dropping PNG, JPEG, GIF, and WebP images attaches them in order and submits them", async () => {
+    // Render a connected composer and prepare one file for each supported raster format.
+    const store = createStore();
+    const { container } = render(<Composer store={store} />);
+    const composer = container.querySelector(".omp-composer")!;
+    const textarea = screen.getByRole("textbox");
+    const files = [
+      new File(["png-bytes"], "a.png", { type: "image/png" }),
+      new File(["jpeg-bytes"], "b.jpg", { type: "image/jpeg" }),
+      new File(["gif-bytes"], "c.gif", { type: "image/gif" }),
+      new File(["webp-bytes"], "d.webp", { type: "image/webp" }),
+    ];
+
+    // Drop the files onto the composer and verify none of their filenames enter the draft.
+    const dropEvent = createDragEvent("drop", files);
+    act(() => {
+      composer.dispatchEvent(dropEvent);
+    });
+    expect(dropEvent.defaultPrevented).toBe(true);
+    await screen.findByRole("button", { name: "Remove image 4" });
+    expect(draftOf(textarea)).toBe("");
+    expect(screen.queryByRole("status")).toBeNull();
+
+    // Submit the prompt and verify the images arrive in drop order.
+    typeDraft(textarea, "Review these");
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(store.sentIntents).toEqual([
+      {
+        kind: "prompt",
+        text: "Review these",
+        images: [
+          { type: "image", data: btoa("png-bytes"), mimeType: "image/png" },
+          { type: "image", data: btoa("jpeg-bytes"), mimeType: "image/jpeg" },
+          { type: "image", data: btoa("gif-bytes"), mimeType: "image/gif" },
+          { type: "image", data: btoa("webp-bytes"), mimeType: "image/webp" },
+        ],
+      },
+    ]);
+  });
+
+  test.each([
+    { name: "unsupported.txt", type: "text/plain", content: "plain-text-content" },
+    { name: "unsupported.svg", type: "image/svg+xml", content: "<svg></svg>" },
+  ])(
+    "dropping $name ($type) rejects it and shows a status message pointing to the + button",
+    ({ name, type, content }) => {
+      // Render a connected composer and spy on FileReader to catch accidental reads.
+      const readSpy = spyOn(FileReader.prototype, "readAsDataURL");
+      try {
+        const store = createStore();
+        const { container } = render(<Composer store={store} />);
+        const composer = container.querySelector(".omp-composer")!;
+        const file = new File([content], name, { type });
+
+        // Drop the unsupported file onto the composer.
+        const dropEvent = createDragEvent("drop", [file]);
+        act(() => {
+          composer.dispatchEvent(dropEvent);
+        });
+
+        // Verify the file is rejected without reading and the notice points to the + button.
+        expect(dropEvent.defaultPrevented).toBe(true);
+        expect(readSpy).not.toHaveBeenCalled();
+        expect(screen.getByRole("status").textContent).toContain("+");
+      } finally {
+        readSpy.mockRestore();
+      }
+    },
+  );
+
+  test("dropping a mix of a valid PNG and an unsupported file attaches the PNG and shows the message", async () => {
+    // Render a connected composer with one supported image and one unsupported PDF.
+    const store = createStore();
+    const { container } = render(<Composer store={store} />);
+    const composer = container.querySelector(".omp-composer")!;
+    const png = new File(["png-bytes"], "photo.png", { type: "image/png" });
+    const pdf = new File(["pdf-bytes"], "doc.pdf", { type: "application/pdf" });
+
+    // Drop both files onto the composer.
+    const dropEvent = createDragEvent("drop", [png, pdf]);
+    act(() => {
+      composer.dispatchEvent(dropEvent);
+    });
+
+    // Verify only the PNG attaches and the status message points to the + button.
+    await screen.findByRole("button", { name: "Remove image 1" });
+    expect(screen.queryByRole("button", { name: "Remove image 2" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("+");
+  });
+
+  test("dropping non-file data is not prevented and shows no notice", () => {
+    // Render a connected composer and prepare a drop event without Files or file objects.
+    const store = createStore();
+    const { container } = render(<Composer store={store} />);
+    const composer = container.querySelector(".omp-composer")!;
+
+    // Dispatch the non-file drop event.
+    const dropEvent = createDragEvent("drop", [], ["text/plain"]);
+    act(() => {
+      composer.dispatchEvent(dropEvent);
+    });
+
+    // Verify the drop is left unhandled with no notice or attachment.
+    expect(dropEvent.defaultPrevented).toBe(false);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove image 1" })).toBeNull();
+  });
+
+  test("dismissing the drop notice removes it and a later valid drop clears it", () => {
+    // Render a connected composer and prepare an unsupported text file.
+    const store = createStore();
+    const { container } = render(<Composer store={store} />);
+    const composer = container.querySelector(".omp-composer")!;
+    const txt = new File(["plain-text-content"], "unsupported.txt", { type: "text/plain" });
+
+    // Trigger the notice with an unsupported file, then dismiss it via its button.
+    act(() => {
+      composer.dispatchEvent(createDragEvent("drop", [txt]));
+    });
+    fireEvent.click(
+      within(screen.getByRole("status")).getByRole("button", { name: "Dismiss message" }),
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+
+    // Trigger the notice again and clear it with a supported image drop.
+    act(() => {
+      composer.dispatchEvent(createDragEvent("drop", [txt]));
+    });
+    expect(screen.getByRole("status")).toBeTruthy();
+    const png = new File(["png-bytes"], "photo.png", { type: "image/png" });
+    act(() => {
+      composer.dispatchEvent(createDragEvent("drop", [png]));
+    });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  test.each([
+    { name: "unsupported.txt", type: "text/plain", content: "plain-text-content" },
+    { name: "unsupported.svg", type: "image/svg+xml", content: "<svg></svg>" },
+  ])(
+    "dropping a file on the message box prevents the editor from inserting its content as text ($name)",
+    async ({ name, type, content }) => {
+      // Render a connected composer and prepare a non-binary file dropped onto the textbox.
+      const store = createStore();
+      render(<Composer store={store} />);
+      const textarea = screen.getByRole("textbox");
+      const file = new File([content], name, { type });
+      const dropEvent = createDragEvent("drop", [file]);
+
+      // Drop directly on the textbox where CodeMirror listens for readAsText drops.
+      act(() => {
+        textarea.dispatchEvent(dropEvent);
+      });
+
+      // Give any async FileReader callback a turn to run, then verify the draft stayed empty.
+      await Bun.sleep(20);
+      expect(dropEvent.defaultPrevented).toBe(true);
+      expect(draftOf(textarea)).toBe("");
+      expect(screen.getByRole("status").textContent).toContain("+");
+    },
+  );
+
+  test("dropping an image in a subagent view does not attach it", () => {
+    // Spy on FileReader so ignored drops are caught even when ComposerAttachments is not rendered.
+    const readSpy = spyOn(FileReader.prototype, "readAsDataURL");
+    try {
+      const store = createStore({
+        isStreaming: true,
+        connectionState: "streaming",
+        subagents: [{ id: "worker-1", index: 0, agent: "scout", status: "running" }],
+        subagentView: {
+          path: ["worker-1"],
+          available: true,
+          entries: [],
+          activeTools: [],
+          senders: {},
+          queue: [],
+        },
+      });
+      const { container } = render(<Composer store={store} />);
+      const composer = container.querySelector(".omp-composer")!;
+      const png = new File(["png-bytes"], "photo.png", { type: "image/png" });
+
+      // Drop the PNG onto the composer in the subagent view.
+      act(() => {
+        composer.dispatchEvent(createDragEvent("drop", [png]));
+      });
+
+      // Verify no read was attempted and no status notice is shown.
+      expect(readSpy).not.toHaveBeenCalled();
+      expect(within(container).queryByRole("status")).toBeNull();
+    } finally {
+      readSpy.mockRestore();
+    }
+  });
+
+  test("dropping an image in a disconnected state does not attach it", () => {
+    // Spy on FileReader so ignored drops are caught even when ComposerAttachments is not rendered.
+    const readSpy = spyOn(FileReader.prototype, "readAsDataURL");
+    try {
+      const store = createStore({ connectionState: "dead" });
+      const { container } = render(<Composer store={store} />);
+      const composer = container.querySelector(".omp-composer")!;
+      const png = new File(["png-bytes"], "photo.png", { type: "image/png" });
+
+      // Drop the PNG onto the disconnected composer.
+      act(() => {
+        composer.dispatchEvent(createDragEvent("drop", [png]));
+      });
+
+      // Verify no read was attempted and no status notice is shown.
+      expect(readSpy).not.toHaveBeenCalled();
+      expect(within(container).queryByRole("status")).toBeNull();
+    } finally {
+      readSpy.mockRestore();
+    }
+  });
+
+  test("dragenter and dragleave track nested crossings before clearing data-drag-over", () => {
+    // Render a connected composer and cross into the root and a nested child.
+    const store = createStore();
+    const { container } = render(<Composer store={store} />);
+    const composer = container.querySelector(".omp-composer")!;
+    const textarea = screen.getByRole("textbox");
+
+    act(() => {
+      composer.dispatchEvent(createDragEvent("dragenter"));
+    });
+    expect(composer.hasAttribute("data-drag-over")).toBe(true);
+
+    act(() => {
+      textarea.dispatchEvent(createDragEvent("dragenter"));
+    });
+    expect(composer.hasAttribute("data-drag-over")).toBe(true);
+
+    // Leaving the child keeps the highlight active while the cursor remains inside the composer.
+    act(() => {
+      textarea.dispatchEvent(createDragEvent("dragleave"));
+    });
+    expect(composer.hasAttribute("data-drag-over")).toBe(true);
+
+    // Leaving the composer root clears the highlight.
+    act(() => {
+      composer.dispatchEvent(createDragEvent("dragleave"));
+    });
+    expect(composer.hasAttribute("data-drag-over")).toBe(false);
   });
 });
