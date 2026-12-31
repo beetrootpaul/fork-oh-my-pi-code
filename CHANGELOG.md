@@ -4,6 +4,8 @@ All notable changes to Oh My Pi Code are listed here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-31
+
 ### Added
 
 - The model picker and the `$` list show your saved model presets above the models, with a check on the active one. Click one, or move to it with the arrow keys and press Enter, to switch to it. The presets have their own icon in the column on the left, which shows only them ([#67](https://github.com/pasquale95/oh-my-pi-code/pull/67) by [@vlakam](https://github.com/vlakam)). Needs omp 19.9.0.
