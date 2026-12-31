@@ -680,6 +680,12 @@ export type ConversationIntent =
       thinkingLevel?: ThinkingLevelSetting;
     }
   | {
+      // Switches to a model preset via omp's /modelpreset switch command.
+      kind: "setModelPreset";
+      // The preset name to switch to.
+      preset: string;
+    }
+  | {
       // Shows a subagent's transcript one level below the one on screen.
       kind: "openSubagent";
       // Registry id of the subagent to open.

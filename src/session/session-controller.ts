@@ -13,6 +13,7 @@ import { errorMessage } from "../protocol/errors";
 import { liveGoal } from "../protocol/goal";
 import type { ComposerRestore, HostDelta, HostSnapshot } from "../protocol/host-state";
 import { isRecord } from "../protocol/json";
+import { modelPresetsOf } from "../protocol/model-presets";
 import type { Disposable } from "../protocol/omp";
 import type { ThinkingLevelSetting } from "../protocol/thinking";
 import type {
@@ -1132,6 +1133,19 @@ export class SessionController implements Disposable {
         }
 
         return;
+      case "setModelPreset": {
+        // Only a preset omp reports in `get_state` may be switched to.
+        if (!modelPresetsOf(this.#commands.sessionState).names.includes(intent.preset)) {
+          throw new TypeError("Invalid model preset name.");
+        }
+        await this.#queue.sendPrompt({
+          id: randomUUID(),
+          type: "prompt",
+          message: `/modelpreset switch ${intent.preset}`,
+        });
+
+        return;
+      }
       case "requestModels": {
         // Roles only decorate the list, so the models still arrive when omp cannot name them.
         const [models, rows] = await Promise.all([

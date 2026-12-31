@@ -22,8 +22,9 @@
   text-overflow: ellipsis;
 }
 
-/* Names without supporting text can use the whole row, shrinking only when necessary. */
-.omp-palette-primary:last-child {
+/* Names without supporting text, or with only a check, can use the whole row, shrinking only when necessary. */
+.omp-palette-primary:last-child,
+.omp-palette-item[aria-checked="true"] .omp-palette-primary {
   flex-shrink: 1;
   max-width: none;
 }
@@ -61,6 +62,11 @@
 .omp-palette-item .codicon {
   flex: 0 0 auto;
   color: var(--omp-description-fg);
+}
+
+/* The check of the row in use sits at the right edge, as in the model picker. */
+.omp-palette-item[aria-checked="true"] .codicon:last-child {
+  margin-left: auto;
 }
 
 /* Open issues and pull requests show GitHub's green open state; drafts stay dimmed. */

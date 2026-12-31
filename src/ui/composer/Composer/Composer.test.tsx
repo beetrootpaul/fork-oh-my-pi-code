@@ -86,6 +86,32 @@ describe("Composer integration", () => {
     expect(store.sentIntents).toEqual([{ kind: "prompt", text: "hello agent", images: undefined }]);
   });
 
+  test("Enter does not send the $ text while every group of its list is collapsed", async () => {
+    const store = createStore(
+      { sessionState: settledSession({ modelPresets: { names: ["cloud"], active: null } }) },
+      false,
+      [model("m1", "Model 1", "custom")],
+    );
+    render(<Composer store={store} />);
+    const textarea = screen.getByRole("textbox");
+    await act(async () => {
+      typeDraft(textarea, "$");
+    });
+
+    // Only the presets show, and then not even their rows.
+    fireEvent.click(screen.getByRole("button", { name: "Show Model presets" }));
+    fireEvent.click(screen.getByRole("button", { name: "Model presets" }));
+    expect(screen.queryByRole("option")).toBeNull();
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(store.sentIntents).toEqual([]);
+    expect(draftOf(textarea)).toBe("$");
+
+    // Expanded again, Enter picks the preset.
+    fireEvent.click(screen.getByRole("button", { name: "Model presets" }));
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(store.sentIntents).toEqual([{ kind: "setModelPreset", preset: "cloud" }]);
+  });
+
   test("continues a list as one undo step and deletes empty items", () => {
     render(<Composer store={createStore()} />);
     const textarea = screen.getByRole("textbox");

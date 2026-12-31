@@ -2,8 +2,9 @@
 // Copyright (c) 2026 Pasquale Convertini <pasqualeconvertini95@gmail.com>
 
 import * as l10n from "@vscode/l10n";
-import type { RpcAvailableSlashCommand } from "../../../protocol/omp";
+import type { RpcAvailableSlashCommand, RpcSessionState } from "../../../protocol/omp";
 import type { IssueCatalog, ModelSummary } from "../../../protocol/webview-messages";
+import { searchByFields } from "../../helpers/field-search";
 import { fileIconUrl } from "../../helpers/file-icon";
 import type { ComposerTrigger } from "./detect-trigger";
 import { displayPath } from "./display-path";
@@ -37,7 +38,17 @@ export interface PaletteOption {
   readonly isOpen?: boolean;
   // The model this row picks, when the palette lists models.
   readonly model?: ModelSummary;
+  // The saved model preset this row switches to, when it is one.
+  readonly preset?: string;
+  // Whether the row is the one in use, shown with a check.
+  readonly isActive?: boolean;
 }
+
+/** Stands for the saved model presets among the provider ids; no provider id has a slash. */
+export const MODEL_PRESETS_ID = "/modelpreset";
+
+/** Codicon of the saved model presets. */
+export const MODEL_PRESETS_ICON = "layers";
 
 /** A slash-command source supplied by the host. */
 export type SlashCommandSource = RpcAvailableSlashCommand["source"];
@@ -64,9 +75,9 @@ export interface PaletteCategory {
   readonly kind?: ReferenceKind;
 }
 
-/** A provider-labelled group of model completion options. */
+/** A group of model completion options: the models of one provider, or the saved presets. */
 export interface ModelPaletteGroup {
-  // Provider whose models fill this group.
+  // Provider whose models fill this group, or the id of the presets.
   readonly provider: string;
   // Model options listed under the provider's header.
   readonly options: readonly PaletteOption[];
@@ -245,21 +256,31 @@ export function issueCategories(catalog: IssueCatalog): readonly PaletteCategory
 }
 
 /**
- * Lists the providers of the given models, in catalog order, with the names both model lists show.
+ * Lists the saved presets, when there are any, and then the providers of the given models, in
+ * catalog order, with the names both model lists show.
  *
  * @param models the model catalog
- * @returns one category per provider
+ * @param hasPresets whether omp has saved model presets
+ * @returns one category for the presets and one per provider
  */
-export function modelCategories(models: readonly ModelSummary[]): readonly PaletteCategory[] {
+export function modelCategories(
+  models: readonly ModelSummary[],
+  hasPresets: boolean,
+): readonly PaletteCategory[] {
+  const presets = hasPresets
+    ? [{ id: MODEL_PRESETS_ID, label: l10n.t("Model presets"), icon: MODEL_PRESETS_ICON }]
+    : [];
   const providers = [...new Set(models.map((model) => model.provider))];
   const names = providers.map((provider) => providerIconOf(provider)?.name ?? provider);
 
   // Providers that share a name, such as `openai` and `openai-codex`, show their ids instead.
-  return providers.map((id, index) => {
+  const categories = providers.map((id, index) => {
     const name = names[index]!;
 
     return { id, label: names.indexOf(name) === names.lastIndexOf(name) ? name : id };
   });
+
+  return [...presets, ...categories];
 }
 
 /**
@@ -301,18 +322,29 @@ export function groupSlashCommands(
 }
 
 /**
- * Groups matching model options by provider while retaining search order.
+ * Groups matching model options by provider while retaining search order, after the matching
+ * saved presets.
  *
  * @param models the model catalog
+ * @param presets the saved model presets and the active one
  * @param query the typed model search query
- * @returns matching models grouped by provider
+ * @returns the matching presets, when there are any, then the matching models grouped by provider
  */
 export function groupModelOptions(
   models: readonly ModelSummary[],
+  presets: RpcSessionState["modelPresets"],
   query: string,
 ): readonly ModelPaletteGroup[] {
+  const presetOptions = searchByFields(presets.names, query, (name) => [name]).map((name) => ({
+    value: name,
+    icon: MODEL_PRESETS_ICON,
+    primary: name,
+    preset: name,
+    isActive: name === presets.active,
+  }));
+
   // The shared grouping owns search and provider order; map rows locally.
-  return groupModelsByProvider(models, query).map((group) => ({
+  const modelGroups = groupModelsByProvider(models, query).map((group) => ({
     provider: group.provider,
     options: group.models.map((model) => ({
       value: model.id,
@@ -321,6 +353,10 @@ export function groupModelOptions(
       model,
     })),
   }));
+
+  return presetOptions.length > 0
+    ? [{ provider: MODEL_PRESETS_ID, options: presetOptions }, ...modelGroups]
+    : modelGroups;
 }
 
 /**

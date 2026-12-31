@@ -241,6 +241,7 @@
   "{0} models": "Моделей: {0}",
   "{0} role: {1} omp chose this model, because none is set.": "Роль {0}: {1} omp выбрал эту модель, потому что другая не задана.",
   "Filter by provider": "Фильтр по провайдеру",
+  "Model presets": "Наборы моделей",
   "Show {0} models": "Показать модели {0}",
   "Show {0}": "Показать: {0}",
   "Filter by category": "Фильтр по категории",

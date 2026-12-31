@@ -13,6 +13,7 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
+import { modelPresetsOf } from "../../../protocol/model-presets";
 import type { RpcAvailableSlashCommand } from "../../../protocol/omp";
 import type { IssueCatalog, ModelSummary } from "../../../protocol/webview-messages";
 import { revealOption } from "../../helpers/reveal-option";
@@ -27,6 +28,7 @@ import {
   groupSlashCommands,
   issueCategories,
   mentionPaletteOptions,
+  MODEL_PRESETS_ID,
   modelCategories,
   paletteReplacement,
   slashCategories,
@@ -39,7 +41,7 @@ import {
   type SlashPaletteGroup,
 } from "../helpers/palette-items";
 import { toggled } from "../helpers/toggled";
-import { currentModelIndex, useModelThinking, type ModelThinking } from "./use-model-thinking";
+import { defaultModelRow, useModelThinking, type ModelThinking } from "./use-model-thinking";
 
 const COMPLETION_PALETTE_FIELDS = [
   "workspaceFolders",
@@ -56,7 +58,7 @@ export interface CompletionPaletteState {
   readonly setTrigger: Dispatch<SetStateAction<ComposerTrigger>>;
   // Slash-command groups matching the active "/" trigger.
   readonly slashGroups: readonly SlashPaletteGroup[];
-  // Model groups matching the active "$" trigger.
+  // Preset and model groups matching the active "$" trigger.
   readonly modelGroups: readonly ModelPaletteGroup[];
   // Issue and pull request groups matching the active "#" trigger.
   readonly issueGroups: readonly IssuePaletteGroup[];
@@ -78,24 +80,22 @@ export interface CompletionPaletteState {
   readonly selectedClamped: number;
   // Slash-command sources whose group headers are collapsed.
   readonly collapsedSlashGroups: ReadonlySet<SlashCommandSource>;
-  // Model providers whose group headers are collapsed.
+  // Model providers, or the presets, whose group headers are collapsed.
   readonly collapsedModelGroups: ReadonlySet<string>;
   // Issue group kinds whose headers are collapsed.
   readonly collapsedIssueGroups: ReadonlySet<IssuePaletteGroup["id"]>;
   // Collapses or expands a slash-command group.
   readonly setCollapsedSlashGroups: Dispatch<SetStateAction<ReadonlySet<SlashCommandSource>>>;
-  // Collapses or expands a provider group.
-  readonly setCollapsedModelGroups: Dispatch<SetStateAction<ReadonlySet<string>>>;
+  // Collapses or expands a provider group or the presets.
+  readonly toggleModelGroup: (id: string) => void;
   // Collapses or expands an issue or pull request group.
   readonly setCollapsedIssueGroups: Dispatch<SetStateAction<ReadonlySet<IssuePaletteGroup["id"]>>>;
   // Ref of the palette container, used to keep the selection scrolled in.
   readonly paletteRef: RefObject<HTMLDivElement | null>;
   // Applies a text edit and re-detects the trigger at the new cursor; none opens right after a finished reference.
   readonly applyText: (nextText: string, cursor: number, isAfterReference?: boolean) => void;
-  // Replaces the active trigger with the chosen option's text.
-  readonly pickOption: (replacement: string) => void;
-  // Picks a model, closing the trigger and switching without sending.
-  readonly pickModel: (model: ModelSummary) => void;
+  // Replaces the active trigger with the option's text, or switches to its model or preset.
+  readonly pickOption: (option: PaletteOption) => void;
   // Thinking slider of the highlighted model in the "$" list.
   readonly thinking: ModelThinking;
   // Receives the function that moves the slider while it shows.
@@ -373,6 +373,8 @@ export function useCompletionPalette(
     [trigger?.kind, store],
   );
   const allModels = loadedModels ?? NO_MODELS;
+  // Presets wait for the models, so the list does not change under the user or hide behind an error.
+  const presets = modelPresetsOf(loadedModels ? snapshot?.sessionState : undefined);
   // One issue catalog load per active # token; later pages extend it and typing filters it locally.
   // The active file decides the repository, so a list shows only while that file is the same.
   // The fresh first page replaces the whole last list, so older rows leave until their page arrives.
@@ -401,7 +403,7 @@ export function useCompletionPalette(
         )
       : [];
   const matchedModels =
-    trigger?.kind === "model" ? groupModelOptions(allModels, trigger.query) : [];
+    trigger?.kind === "model" ? groupModelOptions(allModels, presets, trigger.query) : [];
   const matchedIssues =
     trigger?.kind === "issue" && issueCatalog ? groupIssueOptions(issueCatalog, trigger.query) : [];
 
@@ -414,7 +416,7 @@ export function useCompletionPalette(
   ]);
   const categories = (
     trigger?.kind === "model"
-      ? modelCategories(allModels)
+      ? modelCategories(allModels, presets.names.length > 0)
       : trigger?.kind === "issue" && issueCatalog
         ? issueCategories(issueCatalog)
         : slashCategories(offeredCommands)
@@ -437,6 +439,12 @@ export function useCompletionPalette(
     setPickedCategories((previous) => toggled(previous, id));
     setSelectedIndex(undefined);
     setChosenValue(undefined);
+  }, []);
+
+  // The rows shift when a group closes or opens, so a kept position could land on a preset.
+  const toggleModelGroup = useCallback((id: string) => {
+    setCollapsedModelGroups((previous) => toggled(previous, id));
+    setSelectedIndex(undefined);
   }, []);
 
   // Applies an edit and re-detects the trigger at the resulting cursor.
@@ -466,7 +474,7 @@ export function useCompletionPalette(
   );
 
   // Replaces the active trigger with the chosen option's replacement text and returns focus to the input.
-  const pickOption = useCallback(
+  const replaceTrigger = useCallback(
     (replacement: string) => {
       if (!trigger) {
         return;
@@ -502,15 +510,15 @@ export function useCompletionPalette(
     isMentionLoading: mentions.value === undefined && mentions.error === undefined,
     isIssueLoading: issues.value === undefined && issues.error === undefined,
   });
-  // The model list starts from the current model, and every search from its best match.
+  // The model list has its own rule for the first row; the others start from their best match.
   const defaultIndex =
-    trigger?.kind === "model" && !trigger.query
-      ? Math.max(
-          0,
-          currentModelIndex(
-            activeOptions.map((option) => option.model),
-            snapshot?.sessionState,
-          ),
+    trigger?.kind === "model"
+      ? defaultModelRow(
+          activeOptions,
+          snapshot?.sessionState,
+          trigger.query,
+          (trigger.query !== "" || filter.size > 0) &&
+            modelGroups.every((group) => group.provider === MODEL_PRESETS_ID),
         )
       : 0;
 
@@ -533,16 +541,23 @@ export function useCompletionPalette(
     clearPending();
   }, [trigger?.kind, trigger?.start, clearPending]);
 
-  // Removes the $ selector and switches the model without sending a prompt.
-  const pickModel = useCallback(
-    (model: ModelSummary) => {
+  // A model or preset removes the $ selector and switches without sending a prompt.
+  const pickOption = useCallback(
+    ({ model, preset, value }: PaletteOption) => {
       if (!trigger) {
         return;
       }
-      pickOption("");
-      switchTo(model);
+      if (model) {
+        replaceTrigger("");
+        switchTo(model);
+      } else if (preset !== undefined) {
+        replaceTrigger("");
+        store.sendIntent({ kind: "setModelPreset", preset });
+      } else {
+        replaceTrigger(paletteReplacement(trigger.kind, value));
+      }
     },
-    [pickOption, switchTo, trigger],
+    [replaceTrigger, store, switchTo, trigger],
   );
   const focusInput = useCallback(() => inputRef.current?.focus(), [inputRef]);
   // Keep the selected row, and its group header when it opens the group, visible in the palette.
@@ -581,7 +596,9 @@ export function useCompletionPalette(
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           event.preventDefault();
           const step = event.key === "ArrowDown" ? 1 : -1;
-          const next = (selectedClamped + step + activeOptions.length) % activeOptions.length;
+          // Without a highlighted row (-1), down starts at the first row and up at the last.
+          const from = selectedClamped < 0 && step < 0 ? 0 : selectedClamped;
+          const next = (from + step + activeOptions.length) % activeOptions.length;
           setSelectedIndex(next);
           setChosenValue(
             trigger.kind === "issue" || trigger.kind === "mention"
@@ -595,20 +612,28 @@ export function useCompletionPalette(
           event.preventDefault();
           const chosen = activeOptions[selectedClamped];
           if (chosen) {
-            if (chosen.model) {
-              pickModel(chosen.model);
-            } else {
-              pickOption(paletteReplacement(trigger.kind, chosen.value));
-            }
+            pickOption(chosen);
           }
 
           return true;
         }
       }
 
+      // With every group collapsed there is nothing to pick, but the unfinished `$` is no message.
+      if (
+        trigger?.kind === "model" &&
+        modelGroups.length > 0 &&
+        event.key === "Enter" &&
+        !event.shiftKey
+      ) {
+        event.preventDefault();
+
+        return true;
+      }
+
       return false;
     },
-    [activeOptions, pickModel, pickOption, selectedClamped, text, trigger],
+    [activeOptions, modelGroups.length, pickOption, selectedClamped, text, trigger],
   );
 
   return {
@@ -629,12 +654,11 @@ export function useCompletionPalette(
     collapsedModelGroups,
     collapsedIssueGroups,
     setCollapsedSlashGroups,
-    setCollapsedModelGroups,
+    toggleModelGroup,
     setCollapsedIssueGroups,
     paletteRef,
     applyText,
     pickOption,
-    pickModel,
     thinking,
     thinkingStepRef,
     focusInput,

@@ -9,7 +9,7 @@ import { CompletionPaletteGroup } from "../CompletionPaletteGroup/CompletionPale
 import { CompletionPaletteOption } from "../CompletionPaletteOption/CompletionPaletteOption";
 import { FilterRail } from "../FilterRail/FilterRail";
 import {
-  paletteReplacement,
+  MODEL_PRESETS_ID,
   slashCommandIcon,
   slashCommandKind,
   type PaletteOption,
@@ -22,7 +22,7 @@ import { ThinkingBar } from "../ThinkingBar/ThinkingBar";
 /**
  * Renders the suggestion list that pops up while you type in the
  * composer. Type `@` to list workspace files you can mention, `$` to
- * pick the model that answers, `#` to reference a GitHub issue or pull
+ * pick the model that answers or a saved model preset, `#` to reference a GitHub issue or pull
  * request, or `/` to list slash commands and, after a command, the
  * options it accepts; each
  * entry can be chosen with the mouse or with the arrow keys and
@@ -56,10 +56,9 @@ export function CompletionPalette({ palette }: { palette: CompletionPaletteState
     filter,
     toggleFilter,
     setCollapsedSlashGroups,
-    setCollapsedModelGroups,
+    toggleModelGroup,
     setCollapsedIssueGroups,
     pickOption,
-    pickModel,
     thinking,
     thinkingStepRef,
     focusInput,
@@ -88,13 +87,7 @@ export function CompletionPalette({ palette }: { palette: CompletionPaletteState
       key={option.value}
       option={option}
       isSelected={index === selectedClamped}
-      onPick={(chosen) => {
-        if (chosen.model) {
-          pickModel(chosen.model);
-        } else {
-          pickOption(paletteReplacement(trigger.kind, chosen.value));
-        }
-      }}
+      onPick={pickOption}
     />
   );
 
@@ -106,7 +99,10 @@ export function CompletionPalette({ palette }: { palette: CompletionPaletteState
     return {
       id,
       name: label,
-      title: isModel ? l10n.t("Show {0} models", label) : l10n.t("Show {0}", label),
+      title:
+        isModel && id !== MODEL_PRESETS_ID
+          ? l10n.t("Show {0} models", label)
+          : l10n.t("Show {0}", label),
       icon: provider ? (
         <VendorMark mark={provider.mark} />
       ) : icon ? (
@@ -171,18 +167,21 @@ export function CompletionPalette({ palette }: { palette: CompletionPaletteState
           ) : trigger.kind === "model" ? (
             modelGroups.map((group) => {
               const provider = providerIconOf(group.provider);
+              const category = categories.find(({ id }) => id === group.provider);
 
               return (
                 <CompletionPaletteGroup
                   key={group.provider}
-                  label={
-                    categories.find(({ id }) => id === group.provider)?.label ?? group.provider
+                  label={category?.label ?? group.provider}
+                  icon={
+                    provider ? (
+                      <VendorMark mark={provider.mark} />
+                    ) : (
+                      <Icon name={category?.icon ?? "chip"} />
+                    )
                   }
-                  icon={provider ? <VendorMark mark={provider.mark} /> : <Icon name="chip" />}
                   isCollapsed={collapsedModelGroups.has(group.provider)}
-                  onToggle={() =>
-                    setCollapsedModelGroups((previous) => toggled(previous, group.provider))
-                  }
+                  onToggle={() => toggleModelGroup(group.provider)}
                 >
                   {group.options.map((option) =>
                     renderOption(option, activeOptions.indexOf(option)),
@@ -231,9 +230,10 @@ export function CompletionPalette({ palette }: { palette: CompletionPaletteState
             model={thinking.model}
             onSelect={thinking.onSelect}
             onAccept={() => {
-              const model = activeOptions[selectedClamped]?.model;
-              if (model) {
-                pickModel(model);
+              // On a preset the slider belongs to the current model, so Enter there picks nothing.
+              const option = activeOptions[selectedClamped];
+              if (option?.model) {
+                pickOption(option);
               }
             }}
             stepRef={thinkingStepRef}

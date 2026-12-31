@@ -11,29 +11,28 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { modelPresetsOf } from "../../../protocol/model-presets";
 import type { RpcSessionState } from "../../../protocol/omp";
 import type { ModelSummary } from "../../../protocol/webview-messages";
 import { usePopover } from "../../components/hooks/use-popover";
 import { Icon, VendorMark } from "../../components/Icon/Icon";
+import { searchByFields } from "../../helpers/field-search";
 import { formatTokens } from "../../helpers/format";
 import { revealOption } from "../../helpers/reveal-option";
 import type { HostStore } from "../../state/store";
 import { FilterRail } from "../FilterRail/FilterRail";
 import { groupModelsByProvider } from "../helpers/group-models";
-import { modelCategories } from "../helpers/palette-items";
+import { MODEL_PRESETS_ICON, MODEL_PRESETS_ID, modelCategories } from "../helpers/palette-items";
 import { toggled } from "../helpers/toggled";
 import { providerIconOf, shortModelName, vendorOf } from "../helpers/vendor";
-import { currentModelIndex, useModelThinking } from "../hooks/use-model-thinking";
+import { defaultModelRow, useModelThinking } from "../hooks/use-model-thinking";
 import { RoleChip } from "../RoleChip/RoleChip";
 import { ThinkingBar } from "../ThinkingBar/ThinkingBar";
 
-/** One visible row: model rows of expanded groups only. */
-interface FlatRow {
-  // Provider the model belongs to, for group headers and picks.
-  readonly provider: string;
-  // The model this row selects.
-  readonly model: ModelSummary;
-}
+/** One visible row of an expanded group: a model of a provider, or a saved preset. */
+type FlatRow =
+  | { readonly provider: string; readonly model: ModelSummary; readonly preset?: undefined }
+  | { readonly preset: string; readonly model?: undefined };
 
 /**
  * Renders one model row's vendor glyph: the vendor's mark, else the
@@ -71,14 +70,18 @@ function ProviderGlyph({ provider }: { provider: string }): ReactNode {
  * The model picker popover, spawning above the whole composer at the
  * dock's full width.
  *
- * A column of provider icons on the left filters the list: a click turns a
- * provider on or off, several can be on, and with none on every model shows.
- * Only providers with a match for the search have an icon.
+ * A column of icons on the left, one for the saved presets and one per provider,
+ * filters the list: a click turns a group on or off, several can be on, and with
+ * none on everything shows. Only groups with a match for the search have an icon.
  *
  * It opens with the current model highlighted. The slider at the foot sets the
  * thinking level of the highlighted model: at once when that is the current
  * model, otherwise together with picking it. The mouse does not move the
  * highlight, because on its way to the slider it would change the slider's model.
+ *
+ * The saved model presets come first. The highlight starts on one only when the search or
+ * the filter leaves no model, because switching a preset can also change the one new
+ * sessions start on.
  *
  * Search input on top, then rows grouped by provider — header casing
  * comes from the vendor map — each row: vendor mark + short model name +
@@ -91,7 +94,7 @@ function ProviderGlyph({ provider }: { provider: string }): ReactNode {
  * and right arrows move the slider.
  *
  * @param sessionState omp's own session state, when a session exists
- * @param store used to fetch models and send the setModel intent
+ * @param store used to fetch models and send the setModel and setModelPreset intents
  * @param onClose called after a pick or dismissal
  * @param takeFocus whether opening moves the focus into the search
  * @returns the popover
@@ -113,7 +116,7 @@ export function ModelPopover({
   // The row the arrow keys moved to; until then the default row is highlighted.
   const [selected, setSelected] = useState<number>();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  // The providers the user turned on.
+  // The providers, or the presets, the user turned on.
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [listHeight, setListHeight] = useState<number>();
   const { ref, close } = usePopover<HTMLDivElement>(onClose, takeFocus);
@@ -142,70 +145,107 @@ export function ModelPopover({
   }, [store]);
   const listRef = useRef<HTMLDivElement>(null);
 
-  // Only providers with a match have an icon, in catalog order, so typing does not shuffle them.
+  // Only groups with a match have an icon, in catalog order, so typing does not shuffle them.
+  const presets = useMemo(() => modelPresetsOf(sessionState), [sessionState]);
+  const matchedPresets = useMemo(
+    () => searchByFields(presets.names, query, (name) => [name]),
+    [presets, query],
+  );
   const matches = useMemo(() => groupModelsByProvider(models ?? [], query), [models, query]);
-  const providers = useMemo(() => {
+  const categories = useMemo(() => {
     const matched = new Set(matches.map((group) => group.provider));
 
-    return modelCategories(models ?? []).filter(({ id }) => matched.has(id));
-  }, [models, matches]);
+    return modelCategories(models ?? [], matchedPresets.length > 0).filter(
+      ({ id }) => id === MODEL_PRESETS_ID || matched.has(id),
+    );
+  }, [models, matches, matchedPresets]);
 
   // A choice counts only while its icon shows, because the user could not turn it off otherwise.
   const filter = useMemo(
-    () => new Set(providers.map(({ id }) => id).filter((id) => picked.has(id))),
-    [providers, picked],
+    () => new Set(categories.map(({ id }) => id).filter((id) => picked.has(id))),
+    [categories, picked],
   );
   const groups = useMemo(
     () => matches.filter((group) => filter.size === 0 || filter.has(group.provider)),
     [matches, filter],
   );
 
-  // Collapsed groups hide their model rows everywhere: render, keyboard
+  const hasPresetGroup =
+    matchedPresets.length > 0 && (filter.size === 0 || filter.has(MODEL_PRESETS_ID));
+  const isPresetsOnly = filter.size === 1 && filter.has(MODEL_PRESETS_ID);
+
+  // Collapsed groups hide their rows everywhere: render, keyboard
   // navigation, and Enter/Tab pick all read from the visible list only.
   const visibleFlat = useMemo(
-    () =>
-      groups.flatMap((group): readonly FlatRow[] =>
+    (): readonly FlatRow[] => [
+      ...(hasPresetGroup && !collapsed.has(MODEL_PRESETS_ID)
+        ? matchedPresets.map((preset) => ({ preset }))
+        : []),
+      ...groups.flatMap((group) =>
         collapsed.has(group.provider)
           ? []
           : group.models.map((model) => ({ provider: group.provider, model })),
       ),
-    [groups, collapsed],
+    ],
+    [hasPresetGroup, matchedPresets, groups, collapsed],
   );
   const active = sessionState?.model;
 
-  // Start from the current model, or from the best match while searching.
-  const defaultIndex = query
-    ? 0
-    : currentModelIndex(
-        visibleFlat.map((row) => row.model),
-        sessionState,
-      );
-  const selectedClamped = Math.max(0, Math.min(selected ?? defaultIndex, visibleFlat.length - 1));
+  // Without a row to start from, none is highlighted (-1). While the models load, one may still
+  // match the search, so the search does not start on a preset yet.
+  const search = query.trim();
+  const isSettled = models !== undefined || error;
+  const defaultIndex = defaultModelRow(
+    visibleFlat,
+    sessionState,
+    search,
+    isPresetsOnly || (isSettled && groups.length === 0 && search !== ""),
+  );
+  const selectedClamped = Math.min(selected ?? defaultIndex, visibleFlat.length - 1);
 
   // Rows never scroll into view on their own, neither the first highlighted one nor the next ones.
   useEffect(() => {
     revealOption(listRef.current?.querySelector(`[data-selected="true"]`));
   }, [selectedClamped, models]);
 
-  // The slider follows the highlighted model; without a row it stays with the current one.
+  // The slider follows the highlighted model; on a preset or without a row it stays with the
+  // current one.
   const highlighted = visibleFlat[selectedClamped];
   const thinking = useModelThinking(store, sessionState, highlighted?.model);
 
   /**
-   * Switches to a model, with the level chosen for it on the slider, and closes the picker.
+   * Switches to a preset, or to a model with the level chosen for it on the slider, and closes
+   * the picker.
    *
    * @param row the picked row
    */
   const pick = (row: FlatRow) => {
-    thinking.switchTo(row.model);
+    if (row.preset !== undefined) {
+      store.sendIntent({ kind: "setModelPreset", preset: row.preset });
+    } else {
+      thinking.switchTo(row.model);
+    }
     close("composer");
   };
 
-  // The combobox controls the provider listbox holding the highlighted row; ids follow render order.
+  /**
+   * Collapses or expands a group. The rows shift, so a kept position could land on a preset.
+   *
+   * @param id the provider, or the id of the presets
+   */
+  const toggleGroup = (id: string) => {
+    setCollapsed((prev) => toggled(prev, id));
+    setSelected(undefined);
+  };
+
+  // The combobox controls the listbox holding the highlighted row; ids follow render order.
   const activeOptionId = highlighted ? `${idPrefix}-option-${selectedClamped}` : undefined;
-  const activeListId = highlighted
-    ? `${idPrefix}-list-${groups.findIndex((group) => group.provider === highlighted.provider)}`
-    : undefined;
+  let activeListId: string | undefined;
+  if (highlighted?.preset !== undefined) {
+    activeListId = `${idPrefix}-presets`;
+  } else if (highlighted) {
+    activeListId = `${idPrefix}-list-${groups.findIndex((group) => group.provider === highlighted.provider)}`;
+  }
 
   return (
     <div
@@ -218,12 +258,16 @@ export function ModelPopover({
       <div className="omp-model-body">
         <FilterRail
           label={l10n.t("Filter by provider")}
-          filters={providers.map(({ id, label }) => ({
+          filters={categories.map(({ id, label, icon }) => ({
             id,
             name: label,
-            title: l10n.t("Show {0} models", label),
+            title: icon ? l10n.t("Show {0}", label) : l10n.t("Show {0} models", label),
             // Providers without a mark would all look the same as chips, so they get a letter.
-            icon: providerIconOf(id) ? <ProviderGlyph provider={id} /> : undefined,
+            icon: icon ? (
+              <Icon name={icon} />
+            ) : providerIconOf(id) ? (
+              <ProviderGlyph provider={id} />
+            ) : undefined,
           }))}
           selected={filter}
           onToggle={(provider) => {
@@ -259,14 +303,13 @@ export function ModelPopover({
               }
               if (e.key === "ArrowDown") {
                 e.preventDefault();
-                setSelected(visibleFlat.length ? (selectedClamped + 1) % visibleFlat.length : 0);
+                setSelected(
+                  visibleFlat.length ? (selectedClamped + 1) % visibleFlat.length : undefined,
+                );
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
-                setSelected(
-                  visibleFlat.length
-                    ? (selectedClamped - 1 + visibleFlat.length) % visibleFlat.length
-                    : 0,
-                );
+                const previous = selectedClamped > 0 ? selectedClamped - 1 : visibleFlat.length - 1;
+                setSelected(visibleFlat.length ? previous : undefined);
               } else if (!query && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
                 // An empty search has no text to move through.
                 e.preventDefault();
@@ -288,7 +331,47 @@ export function ModelPopover({
                 : undefined
             }
           >
-            {error ? (
+            {hasPresetGroup ? (
+              <div data-option-group>
+                <button
+                  type="button"
+                  className="omp-popover-group"
+                  aria-expanded={!collapsed.has(MODEL_PRESETS_ID)}
+                  onClick={() => toggleGroup(MODEL_PRESETS_ID)}
+                >
+                  <Icon name={MODEL_PRESETS_ICON} />
+                  {l10n.t("Model presets")}
+                  <span className="omp-popover-chev" data-open={!collapsed.has(MODEL_PRESETS_ID)} />
+                </button>
+                {collapsed.has(MODEL_PRESETS_ID) ? null : (
+                  <div
+                    id={`${idPrefix}-presets`}
+                    role="listbox"
+                    aria-label={l10n.t("Model presets")}
+                  >
+                    {/* Presets are the first visible rows, so their position is their index. */}
+                    {matchedPresets.map((preset, index) => (
+                      <div
+                        key={preset}
+                        id={`${idPrefix}-option-${index}`}
+                        role="option"
+                        aria-selected={index === selectedClamped}
+                        aria-checked={presets.active === preset}
+                        className="omp-popover-row"
+                        data-selected={index === selectedClamped}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => pick({ preset })}
+                      >
+                        <Icon name={MODEL_PRESETS_ICON} />
+                        <span className="omp-popover-label">{preset}</span>
+                        {presets.active === preset ? <Icon name="check" /> : null}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : null}
+            {isPresetsOnly ? null : error ? (
               <div className="omp-popover-empty" role="status">
                 {l10n.t("Couldn’t load models.")}
               </div>
@@ -296,7 +379,7 @@ export function ModelPopover({
               <div className="omp-popover-empty" role="status">
                 {l10n.t("Loading models…")}
               </div>
-            ) : groups.length === 0 ? (
+            ) : groups.length === 0 && !hasPresetGroup ? (
               <div className="omp-popover-empty" role="status">
                 {l10n.t("No models match “{0}”", query)}
               </div>
@@ -304,7 +387,7 @@ export function ModelPopover({
               groups.map((group, groupIndex) => {
                 const isCollapsed = collapsed.has(group.provider);
                 const label =
-                  providers.find(({ id }) => id === group.provider)?.label ?? group.provider;
+                  categories.find(({ id }) => id === group.provider)?.label ?? group.provider;
 
                 // The collapse button sits between per-provider lists so no list holds a button.
                 return (
@@ -313,7 +396,7 @@ export function ModelPopover({
                       type="button"
                       className="omp-popover-group"
                       aria-expanded={!isCollapsed}
-                      onClick={() => setCollapsed((prev) => toggled(prev, group.provider))}
+                      onClick={() => toggleGroup(group.provider)}
                     >
                       <ProviderGlyph provider={group.provider} />
                       {label}
@@ -327,7 +410,8 @@ export function ModelPopover({
                       >
                         {group.models.map((model) => {
                           const index = visibleFlat.findIndex(
-                            (row) => row.model.id === model.id && row.provider === group.provider,
+                            (row) =>
+                              row.model?.id === model.id && row.model.provider === group.provider,
                           );
                           const isActive =
                             active?.id === model.id && active?.provider === group.provider;
@@ -380,7 +464,8 @@ export function ModelPopover({
           model={thinking.model}
           onSelect={thinking.onSelect}
           onAccept={() => {
-            if (highlighted) {
+            // On a preset the slider belongs to the current model, so Enter there picks nothing.
+            if (highlighted?.model) {
               pick(highlighted);
             }
           }}

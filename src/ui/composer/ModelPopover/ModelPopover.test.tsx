@@ -3,9 +3,22 @@
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, test } from "bun:test";
+import { settledSession } from "../../../../test/fixtures/host-state";
 import { model } from "../../../../test/fixtures/webview";
+import type { RpcSessionState } from "../../../protocol/omp";
 import type { ModelSummary } from "../../../protocol/webview-messages";
 import { ModelPopover } from "./ModelPopover";
+
+/**
+ * Builds a session state carrying the presets omp reports in `get_state`.
+ *
+ * @param names preset names omp reports
+ * @param active the active preset, or `null`
+ * @returns a session state with `modelPresets` set
+ */
+function presetsState(names: string[], active: string | null = null): RpcSessionState {
+  return settledSession({ modelPresets: { names, active } });
+}
 
 // happy-dom globals are registered via the preloader (see Composer.test.tsx).
 
@@ -31,6 +44,189 @@ const MODELS: ModelSummary[] = Array.from({ length: 12 }, (_, i) => ({
 })) as unknown as ModelSummary[];
 
 describe("ModelPopover", () => {
+  test("an older CLI without modelPresets still supports ordinary model selection", async () => {
+    const session = settledSession();
+    Reflect.deleteProperty(session, "modelPresets");
+    const store = fakeStore([model("m1", "Model 1", "anthropic")]);
+    render(<ModelPopover sessionState={session} store={store as never} onClose={() => {}} />);
+    await screen.findByRole("option");
+    expect(screen.queryByText("Model presets")).toBeNull();
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(store.sentIntents).toEqual([{ kind: "setModel", provider: "anthropic", modelId: "m1" }]);
+  });
+
+  test("presets come first, the list opens on the current model, and the arrow keys reach both", async () => {
+    const store = fakeStore(MODELS);
+    render(
+      <ModelPopover
+        sessionState={{ ...presetsState(["local", "cloud"]), model: MODELS[1] as never }}
+        store={store as never}
+        onClose={() => {}}
+      />,
+    );
+    await screen.findByText("Model 1");
+    const search = screen.getByRole("combobox");
+    const options = screen.getAllByRole("option");
+    expect(options.slice(0, 2).map((row) => row.textContent)).toEqual(["local", "cloud"]);
+    expect(search.getAttribute("aria-activedescendant")).toBe(options[3]!.id);
+    expect(options[3]?.getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(search, { key: "ArrowUp" });
+    fireEvent.keyDown(search, { key: "ArrowUp" });
+    expect(search.getAttribute("aria-activedescendant")).toBe(options[1]!.id);
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(store.sentIntents).toEqual([{ kind: "setModelPreset", preset: "cloud" }]);
+  });
+
+  test("search and Enter switch a saved preset", async () => {
+    const store = fakeStore(MODELS);
+    render(
+      <ModelPopover
+        sessionState={presetsState(["local-1"])}
+        store={store as never}
+        onClose={() => {}}
+      />,
+    );
+    await screen.findByText("Model 0");
+    const search = screen.getByRole("combobox");
+    fireEvent.change(search, { target: { value: "LOCAL" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(store.sentIntents).toEqual([{ kind: "setModelPreset", preset: "local-1" }]);
+  });
+
+  test("a search starts on a preset only once the models loaded or failed to", async () => {
+    const { promise, reject } = Promise.withResolvers<ModelSummary[]>();
+    const store = { ...fakeStore([]), requestModels: () => promise };
+    render(
+      <ModelPopover
+        sessionState={presetsState(["cloud"])}
+        store={store as never}
+        onClose={() => {}}
+      />,
+    );
+    const search = screen.getByRole("combobox");
+    fireEvent.change(search, { target: { value: "cl" } });
+    expect(screen.getByRole("option").textContent).toBe("cloud");
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(store.sentIntents).toEqual([]);
+
+    await act(async () => reject(new Error("offline")));
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(store.sentIntents).toEqual([{ kind: "setModelPreset", preset: "cloud" }]);
+  });
+
+  test("a search of only spaces keeps the highlight on what is in use", async () => {
+    render(
+      <ModelPopover
+        sessionState={{ ...presetsState(["cloud", "local"], "local"), model: MODELS[1] as never }}
+        store={fakeStore(MODELS) as never}
+        onClose={() => {}}
+      />,
+    );
+    await screen.findByText("Model 1");
+    const highlighted = () => screen.getByRole("option", { selected: true }).textContent;
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: " " } });
+    expect(highlighted()).toContain("Model 1");
+    fireEvent.click(screen.getByRole("button", { name: "Show Model presets" }));
+    expect(highlighted()).toBe("local");
+  });
+
+  test("Enter on the slider does not switch to a highlighted preset", async () => {
+    const store = fakeStore(MODELS);
+    render(
+      <ModelPopover
+        sessionState={{ ...presetsState(["cloud"]), model: MODELS[0] as never }}
+        store={store as never}
+        onClose={() => {}}
+      />,
+    );
+    await screen.findByText("Model 0");
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowUp" });
+    expect(screen.getByRole("option", { selected: true }).textContent).toBe("cloud");
+    fireEvent.keyDown(screen.getByRole("slider"), { key: "Enter" });
+    expect(store.sentIntents).toEqual([]);
+  });
+
+  test("a search that matches both starts on the model, not on the preset above it", async () => {
+    const store = fakeStore([model("gpt", "GPT", "openai")]);
+    render(
+      <ModelPopover
+        sessionState={presetsState(["gpt-team"])}
+        store={store as never}
+        onClose={() => {}}
+      />,
+    );
+    await screen.findByText("GPT");
+    const search = screen.getByRole("combobox");
+    fireEvent.change(search, { target: { value: "gpt" } });
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(2);
+    expect(options[0]!.textContent).toBe("gpt-team");
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(store.sentIntents).toEqual([{ kind: "setModel", provider: "openai", modelId: "gpt" }]);
+  });
+
+  test("the presets icon shows only presets, starting on the active one", async () => {
+    const store = fakeStore(MODELS);
+    render(
+      <ModelPopover
+        sessionState={presetsState(["cloud", "local"], "local")}
+        store={store as never}
+        onClose={() => {}}
+      />,
+    );
+    await screen.findByText("Model 0");
+    const icon = screen.getByRole("button", { name: "Show Model presets" });
+    expect(icon.querySelector(".codicon-layers")).toBeTruthy();
+    fireEvent.click(icon);
+    expect(screen.getAllByRole("option").map((row) => row.textContent)).toEqual(["cloud", "local"]);
+    expect(screen.getByRole("option", { selected: true }).textContent).toBe("local");
+
+    // Next to a provider, both show and the list starts on a model again.
+    fireEvent.click(screen.getByRole("button", { name: "Show p models" }));
+    expect(screen.getByRole("option", { selected: true }).textContent).toContain("Model 0");
+
+    // Collapsed, the presets keep their header but no row.
+    fireEvent.click(screen.getByRole("button", { name: "Model presets" }));
+    expect(screen.queryByText("cloud")).toBeNull();
+  });
+
+  test("without presets there is no icon for them", async () => {
+    render(
+      <ModelPopover
+        sessionState={presetsState([])}
+        store={fakeStore(MODELS) as never}
+        onClose={() => {}}
+      />,
+    );
+    await screen.findByText("Model 0");
+    expect(screen.queryByRole("button", { name: "Show Model presets" })).toBeNull();
+  });
+
+  test("a provider filter hides the presets", async () => {
+    const store = fakeStore(MODELS);
+    render(
+      <ModelPopover
+        sessionState={presetsState(["local"])}
+        store={store as never}
+        onClose={() => {}}
+      />,
+    );
+    await screen.findByText("Model 0");
+    fireEvent.click(screen.getByRole("button", { name: "Show p models" }));
+    expect(screen.queryByText("local")).toBeNull();
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(store.sentIntents).toEqual([{ kind: "setModel", provider: "p", modelId: "m0" }]);
+  });
+
+  test("an arrow key pressed before anything is listed does not lose the highlight", async () => {
+    const store = fakeStore(MODELS);
+    render(<ModelPopover sessionState={undefined} store={store as never} onClose={() => {}} />);
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowUp" });
+    await act(async () => {});
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(store.sentIntents).toEqual([{ kind: "setModel", provider: "p", modelId: "m0" }]);
+  });
+
   test("while loading, the search announces no open list and the status is read aloud", () => {
     render(
       <ModelPopover
@@ -44,6 +240,27 @@ describe("ModelPopover", () => {
     expect(input.getAttribute("aria-expanded")).toBe("false");
     expect(input.hasAttribute("aria-controls")).toBe(false);
     expect(screen.getByRole("status").textContent).toBe("Loading models…");
+  });
+
+  test("while the models load, Enter switches a preset only after the arrow keys reach it", async () => {
+    const store = fakeStore(MODELS);
+    render(
+      <ModelPopover
+        sessionState={presetsState(["local", "cloud"], "cloud")}
+        store={{ ...store, requestModels: () => new Promise(() => {}) } as never}
+        onClose={() => {}}
+      />,
+    );
+
+    const options = screen.getAllByRole("option");
+    expect(options.map((row) => row.textContent)).toEqual(["local", "cloud"]);
+    expect(options[1]?.getAttribute("aria-checked")).toBe("true");
+    const search = screen.getByRole("combobox");
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(store.sentIntents).toEqual([]);
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(store.sentIntents).toEqual([{ kind: "setModelPreset", preset: "local" }]);
   });
 
   test("arrow keys scroll the selected row into view", async () => {
@@ -94,6 +311,69 @@ describe("ModelPopover", () => {
     await act(async () => {});
 
     expect(screen.getByText("Couldn’t load models.")).toBeTruthy();
+  });
+
+  test("presets stay visible and selectable when model discovery fails", async () => {
+    const store = fakeStore(MODELS);
+    render(
+      <ModelPopover
+        sessionState={presetsState(["local", "cloud"], "cloud")}
+        store={
+          {
+            ...store,
+            requestModels: () => Promise.reject(new Error("Host request was cancelled.")),
+          } as never
+        }
+        onClose={() => {}}
+      />,
+    );
+
+    await act(async () => {});
+
+    const options = screen.getAllByRole("option");
+    expect(options.map((row) => row.textContent)).toEqual(["local", "cloud"]);
+    expect(screen.getByRole("status").textContent).toBe("Couldn’t load models.");
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(store.sentIntents).toEqual([{ kind: "setModelPreset", preset: "local" }]);
+  });
+
+  test("Enter cannot pick a model hidden in a collapsed group", async () => {
+    const store = fakeStore([
+      { id: "m1", name: "Model 1", provider: "p", contextWindow: 1000 },
+    ] as unknown as ModelSummary[]);
+    render(
+      <ModelPopover
+        sessionState={presetsState(["local"])}
+        store={store as never}
+        onClose={() => {}}
+      />,
+    );
+    await act(async () => {});
+
+    fireEvent.click(screen.getByRole("button", { name: "p" }));
+    expect(screen.getAllByRole("option").map((row) => row.textContent)).toEqual(["local"]);
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(store.sentIntents).toEqual([{ kind: "setModelPreset", preset: "local" }]);
+  });
+
+  test("collapsing the group of the highlighted model does not move the highlight to a preset", async () => {
+    const store = fakeStore(MODELS);
+    render(
+      <ModelPopover
+        sessionState={presetsState(["local", "cloud"])}
+        store={store as never}
+        onClose={() => {}}
+      />,
+    );
+    await screen.findByText("Model 0");
+    const search = screen.getByRole("combobox");
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("button", { name: "p" }));
+    expect(screen.queryByRole("option", { selected: true })).toBeNull();
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(store.sentIntents).toEqual([]);
   });
 
   test("Enter picks the top-ranked visible model rather than the first catalog entry", async () => {

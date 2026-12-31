@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Pasquale Convertini <pasqualeconvertini95@gmail.com>
 
 import { useCallback, useState } from "react";
+import { modelPresetsOf } from "../../../protocol/model-presets";
 import type { RpcSessionState } from "../../../protocol/omp";
 import type { ThinkingLevelSetting } from "../../../protocol/thinking";
 import type { ModelSummary } from "../../../protocol/webview-messages";
@@ -33,7 +34,7 @@ export interface ModelThinking {
  * @param sessionState omp's own session state, when a session exists
  * @returns the position of the current model, or -1 when it is not listed
  */
-export function currentModelIndex(
+function currentModelIndex(
   models: readonly (ModelSummary | undefined)[],
   sessionState: RpcSessionState | undefined,
 ): number {
@@ -42,6 +43,46 @@ export function currentModelIndex(
   return current
     ? models.findIndex((model) => model?.id === current.id && model.provider === current.provider)
     : -1;
+}
+
+/**
+ * Finds the row a model list highlights before the arrow keys move: the current model, or the
+ * first match while searching. Switching a preset can also change the one new sessions start on,
+ * so a preset is highlighted only when the user asked for one and no model is listed.
+ *
+ * @param rows the visible rows, each a model or a preset
+ * @param sessionState omp's own session state, when a session exists
+ * @param query the typed search
+ * @param canStartOnPreset whether the user's search or filter leaves only presets
+ * @returns the position of the row, or -1 to highlight none
+ */
+export function defaultModelRow(
+  rows: readonly { readonly model?: ModelSummary; readonly preset?: string }[],
+  sessionState: RpcSessionState | undefined,
+  query: string,
+  canStartOnPreset: boolean,
+): number {
+  // Only an empty search starts from what is in use.
+  if (!query) {
+    const current = currentModelIndex(
+      rows.map(({ model }) => model),
+      sessionState,
+    );
+    if (current >= 0) {
+      return current;
+    }
+  }
+
+  const firstModel = rows.findIndex(({ model }) => model !== undefined);
+  if (firstModel >= 0 || !canStartOnPreset || rows.length === 0) {
+    return firstModel;
+  }
+  const active = query ? undefined : modelPresetsOf(sessionState).active;
+
+  return Math.max(
+    0,
+    rows.findIndex(({ preset }) => preset === active),
+  );
 }
 
 /**

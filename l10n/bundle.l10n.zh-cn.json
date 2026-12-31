@@ -241,6 +241,7 @@
   "{0} models": "{0} 个模型",
   "{0} role: {1} omp chose this model, because none is set.": "{0} 角色：{1} 由于未设置模型，omp 选择了此模型。",
   "Filter by provider": "按提供商筛选",
+  "Model presets": "模型预设",
   "Show {0} models": "显示 {0} 的模型",
   "Show {0}": "显示{0}",
   "Filter by category": "按类别筛选",

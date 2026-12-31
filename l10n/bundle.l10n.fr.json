@@ -241,6 +241,7 @@
   "{0} models": "{0} modèles",
   "{0} role: {1} omp chose this model, because none is set.": "Rôle {0} : {1} omp a choisi ce modèle, car aucun n'est défini.",
   "Filter by provider": "Filtrer par fournisseur",
+  "Model presets": "Préréglages de modèles",
   "Show {0} models": "Afficher les modèles de {0}",
   "Show {0}": "Afficher {0}",
   "Filter by category": "Filtrer par catégorie",

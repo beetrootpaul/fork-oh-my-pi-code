@@ -28,6 +28,7 @@ export function CompletionPaletteOption({
     <div
       role="option"
       aria-selected={isSelected}
+      aria-checked={option.isActive}
       className="omp-palette-item"
       data-open={option.isOpen}
       onMouseDown={(event) => {
@@ -54,6 +55,7 @@ export function CompletionPaletteOption({
       )}
       {option.hint ? <span className="omp-palette-hint">{option.hint}</span> : null}
       {option.secondary ? <span className="omp-palette-secondary">{option.secondary}</span> : null}
+      {option.isActive ? <Icon name="check" /> : null}
     </div>
   );
 }

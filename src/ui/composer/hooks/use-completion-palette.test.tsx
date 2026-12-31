@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Pasquale Convertini <pasqualeconvertini95@gmail.com>
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import * as l10n from "@vscode/l10n";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { useRef, useState } from "react";
@@ -238,6 +238,103 @@ describe("useCompletionPalette", () => {
     fireEvent.keyDown(textarea, { key: "Enter" });
 
     expect(store.sentIntents).toEqual([{ kind: "setModel", provider: "custom", modelId: "two" }]);
+  });
+
+  describe("model presets in the $ list", () => {
+    const model = (id: string) => ({
+      id,
+      name: id,
+      provider: "custom",
+      contextWindow: null,
+      reasoning: false,
+      cost: { input: 0, output: 0 },
+    });
+    const sessionState = {
+      model: model("two"),
+      modelPresets: { names: ["cloud", "one-team"], active: "one-team" },
+    };
+    const names = () => screen.queryAllByRole("option").map((row) => row.textContent);
+    const highlighted = () => screen.queryByRole("option", { selected: true })?.textContent;
+
+    /** Renders the message box with two presets and two models, and types into it. */
+    const open = async (text: string, requestModels?: () => Promise<unknown[]>) => {
+      const store = fakeStore({
+        requestModels: requestModels ?? (async () => [model("one"), model("two")]),
+        snapshot: () => ({ sessionState }),
+      });
+      render(<CompletionPaletteHarness store={store as never} />);
+      const textarea = screen.getByRole("textbox");
+      await type(textarea, text);
+
+      return { store, textarea };
+    };
+
+    test("lists them first, marks the active one and still opens on the current model", async () => {
+      const { store, textarea } = await open("$");
+      expect(names()).toEqual(["cloud", "one-team", "one", "two"]);
+      const checked = screen.getAllByRole("option", { checked: true });
+      expect(checked.map((row) => row.textContent)).toEqual(["one-team"]);
+      expect(highlighted()).toBe("two");
+
+      // Three rows up is the first preset; picking it leaves nothing in the message box.
+      for (let step = 0; step < 3; step += 1) {
+        fireEvent.keyDown(textarea, { key: "ArrowUp" });
+      }
+      fireEvent.keyDown(textarea, { key: "Enter" });
+      expect(store.sentIntents).toEqual([{ kind: "setModelPreset", preset: "cloud" }]);
+      expect(draftOf(textarea)).toBe("");
+    });
+
+    test("their icon shows only them, starting on the active one", async () => {
+      const { store, textarea } = await open("$");
+      fireEvent.click(screen.getByRole("button", { name: "Show Model presets" }));
+      expect(names()).toEqual(["cloud", "one-team"]);
+      fireEvent.keyDown(textarea, { key: "Enter" });
+      expect(store.sentIntents).toEqual([{ kind: "setModelPreset", preset: "one-team" }]);
+    });
+
+    test("Enter on the slider does not switch to a highlighted preset", async () => {
+      const { store } = await open("$");
+      fireEvent.click(screen.getByRole("button", { name: "Show Model presets" }));
+      expect(highlighted()).toBe("one-team");
+      fireEvent.keyDown(screen.getByRole("slider"), { key: "Enter" });
+      expect(store.sentIntents).toEqual([]);
+    });
+
+    test("a search starts on a preset only when no model matches", async () => {
+      const { store, textarea } = await open("$one");
+      expect(names()).toEqual(["one-team", "one"]);
+      expect(highlighted()).toBe("one");
+      await type(textarea, "$cloud");
+      fireEvent.keyDown(textarea, { key: "Enter" });
+      expect(store.sentIntents).toEqual([{ kind: "setModelPreset", preset: "cloud" }]);
+    });
+
+    test("collapsing the models does not move the highlight to a preset", async () => {
+      const { store, textarea } = await open("$");
+      fireEvent.keyDown(textarea, { key: "ArrowUp" });
+      fireEvent.click(screen.getByRole("button", { name: "custom" }));
+      expect(names()).toEqual(["cloud", "one-team"]);
+      expect(highlighted()).toBeUndefined();
+      fireEvent.keyDown(textarea, { key: "Enter" });
+      expect(store.sentIntents).toEqual([]);
+
+      // From no highlighted row, up goes to the last one.
+      fireEvent.keyDown(textarea, { key: "ArrowUp" });
+      expect(highlighted()).toBe("one-team");
+    });
+
+    test("Enter picks no preset while the models load or after they fail", async () => {
+      const loading = await open("$", () => new Promise(() => {}));
+      fireEvent.keyDown(loading.textarea, { key: "Enter" });
+      expect(loading.store.sentIntents).toEqual([]);
+      cleanup();
+
+      const failed = await open("$", () => Promise.reject(new Error("offline")));
+      expect(screen.getByText("Couldn’t load models.")).toBeTruthy();
+      fireEvent.keyDown(failed.textarea, { key: "Enter" });
+      expect(failed.store.sentIntents).toEqual([]);
+    });
   });
 
   test("the $ list opens on the current model and sets thinking levels like the picker", async () => {
