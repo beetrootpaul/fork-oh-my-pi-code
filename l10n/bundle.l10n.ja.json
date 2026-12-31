@@ -600,5 +600,7 @@
   "Show less": "表示を減らす",
   "{0} more lines": "他 {0} 行",
   "Created": "作成済み",
-  "Deleted": "削除済み"
+  "Deleted": "削除済み",
+  "Dismiss message": "メッセージを閉じる",
+  "Only PNG, JPEG, GIF, and WebP images can be dropped. Use the + button to attach other files.": "ドロップできるのは PNG、JPEG、GIF、WebP 画像のみです。他のファイルを添付するには + ボタンを使用してください。"
 }

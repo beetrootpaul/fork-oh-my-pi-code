@@ -600,5 +600,7 @@
   "Show less": "Показать меньше",
   "{0} more lines": "Ещё строк: {0}",
   "Created": "Создан",
-  "Deleted": "Удалён"
+  "Deleted": "Удалён",
+  "Dismiss message": "Закрыть сообщение",
+  "Only PNG, JPEG, GIF, and WebP images can be dropped. Use the + button to attach other files.": "Перетаскивать можно только изображения PNG, JPEG, GIF и WebP. Чтобы прикрепить другие файлы, используйте кнопку +."
 }
