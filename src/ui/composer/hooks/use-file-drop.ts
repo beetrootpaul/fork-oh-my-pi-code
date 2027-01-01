@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Pasquale Convertini <pasqualeconvertini95@gmail.com>
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { isSupportedDroppedImage } from "./use-composer-draft";
 
 /**
  * Reports whether a drag event carries OS files.
@@ -15,9 +14,9 @@ function hasDraggedFiles(event: DragEvent<HTMLElement>): boolean {
 }
 
 /**
- * Drag-and-drop state and event handlers returned by {@link useImageDrop}.
+ * Drag-and-drop state and event handlers returned by {@link useFileDrop}.
  */
-interface ImageDropState {
+interface FileDropState {
   // Whether OS files are currently dragged over the drop target.
   readonly isDragOver: boolean;
   // Event handlers to spread onto the composer root element.
@@ -26,34 +25,32 @@ interface ImageDropState {
     readonly onDragOver: (event: DragEvent<HTMLElement>) => void;
     readonly onDragLeave: (event: DragEvent<HTMLElement>) => void;
     readonly onDropCapture: (event: DragEvent<HTMLElement>) => void;
-    readonly onDrop: (event: DragEvent<HTMLElement>) => void;
   };
 }
 
 /**
- * Manages OS drag-and-drop of supported raster images onto the composer.
+ * Manages dropping OS files onto the composer.
  *
- * Tracks nested element crossings so the drop highlight stays active inside
- * child elements and attaches supported raster images. Drops with no supported
- * raster images fall through to the message box so text files and SVG markup
- * can be inserted as text; mixed drops attach only the supported images.
+ * Tracks nested element crossings so the drop highlight stays active inside child elements, and
+ * keeps every dropped file away from the message box, which would insert a file's text.
  *
- * @param options drop eligibility and callbacks for attaching and focusing
+ * VS Code listens for file drags on the window and turns the webview off as a drop target while
+ * Shift is up. A drag the composer accepts stops before that, or a drop right after could be lost.
+ *
+ * @param options whether files can be attached now, and the callback that attaches them
  * @returns the drag highlight state and event handlers
  */
-export function useImageDrop({
+export function useFileDrop({
   canDrop,
-  onAttachImages,
-  onFocusInput,
+  onDropFiles,
 }: {
   canDrop: boolean;
-  onAttachImages: (files: readonly File[]) => void;
-  onFocusInput: () => void;
-}): ImageDropState {
+  onDropFiles: (files: readonly File[], folderNames: readonly string[]) => void;
+}): FileDropState {
   const dragDepthRef = useRef(0);
   const [isDragOver, setIsDragOver] = useState(false);
 
-  // Clear any active drop highlight when the target can no longer accept images.
+  // Clear any active drop highlight when the target can no longer accept files.
   useEffect(() => {
     if (!canDrop) {
       dragDepthRef.current = 0;
@@ -71,6 +68,7 @@ export function useImageDrop({
       return;
     }
     event.preventDefault();
+    event.stopPropagation();
     dragDepthRef.current += 1;
     setIsDragOver(true);
   };
@@ -85,9 +83,8 @@ export function useImageDrop({
       return;
     }
     event.preventDefault();
-    if (event.dataTransfer) {
-      event.dataTransfer.dropEffect = "copy";
-    }
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = "copy";
   };
 
   /**
@@ -106,7 +103,7 @@ export function useImageDrop({
   };
 
   /**
-   * Attaches supported dropped images and leaves non-raster drops to the message box.
+   * Hands dropped files over before the message box sees them.
    *
    * @param event the drop event on the composer surface
    */
@@ -115,51 +112,32 @@ export function useImageDrop({
     dragDepthRef.current = 0;
     setIsDragOver(false);
 
-    // Let non-file drops behave normally.
-    const files = Array.from(event.dataTransfer?.files ?? []);
-    if (!hasDraggedFiles(event) && files.length === 0) {
+    // Let dropped text behave normally.
+    if (!hasDraggedFiles(event)) {
       return;
     }
-
-    // Let drops with no supported raster images fall through to the message box.
-    const supported = files.filter(isSupportedDroppedImage);
-    if (supported.length === 0) {
-      return;
-    }
-
-    // Always block the message box from reading raster image bytes as text.
-    // Mixed drops attach only the supported images and skip the other files.
     event.preventDefault();
     if (!canDrop) {
       return;
     }
-    onAttachImages(supported);
-    onFocusInput();
+
+    // A folder arrives as a file without content. Only its entry tells them apart, and the
+    // browser offers that entry only during the event.
+    const items = Array.from(event.dataTransfer.items ?? []).filter(({ kind }) => kind === "file");
+    const files: File[] = [];
+    const folderNames: string[] = [];
+    for (const [index, file] of Array.from(event.dataTransfer.files).entries()) {
+      if (items[index]?.webkitGetAsEntry()?.isDirectory) {
+        folderNames.push(file.name);
+      } else {
+        files.push(file);
+      }
+    }
+    // Some drags announce files and carry none.
+    if (files.length > 0 || folderNames.length > 0) {
+      onDropFiles(files, folderNames);
+    }
   };
 
-  /**
-   * Absorbs file drops that land outside the message box after dragover accepted them.
-   *
-   * @param event the bubbled drop event on the composer surface
-   */
-  const onDrop = (event: DragEvent<HTMLElement>) => {
-    if (event.defaultPrevented) {
-      return;
-    }
-    const files = Array.from(event.dataTransfer?.files ?? []);
-    if (canDrop && (hasDraggedFiles(event) || files.length > 0)) {
-      event.preventDefault();
-    }
-  };
-
-  return {
-    isDragOver,
-    handlers: {
-      onDragEnter,
-      onDragOver,
-      onDragLeave,
-      onDropCapture,
-      onDrop,
-    },
-  };
+  return { isDragOver, handlers: { onDragEnter, onDragOver, onDragLeave, onDropCapture } };
 }

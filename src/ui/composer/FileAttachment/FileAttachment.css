@@ -25,6 +25,12 @@
   flex: 1 1 auto;
 }
 
+/* The copy mark stays readable when a long file name is cut. */
+.omp-active-file-copy {
+  flex: 0 0 auto;
+  font-style: italic;
+}
+
 .omp-active-file > .codicon {
   width: 16px;
   height: 16px;

@@ -59,9 +59,9 @@
   --omp-cut-top: 0px;
 }
 
-/* Focus draws the outline in the accent with a faded halo around it, so the dock
-   glows. A finished subagent takes no input, so focusing it is not highlighted. */
-.omp-composer:not([data-idle]):focus-within::before {
+/* Focus, or dragging files over it, draws the outline in the accent with a faded halo around it,
+   so the dock glows. A finished subagent takes no input, so focusing it is not highlighted. */
+.omp-composer:is(:not([data-idle]):focus-within, [data-drag-over])::before {
   border-color: var(--omp-composer-accent);
   box-shadow: 0 0 8px 1px color-mix(in srgb, var(--omp-accent-start) 40%, transparent);
 }
@@ -73,12 +73,12 @@
 }
 
 :is(.vscode-high-contrast, .vscode-high-contrast-light)
-  .omp-composer:not([data-idle]):focus-within::before {
+  .omp-composer:is(:not([data-idle]):focus-within, [data-drag-over])::before {
   box-shadow: none;
 }
 
 @media (forced-colors: active) {
-  .omp-composer:not([data-idle]):focus-within::before {
+  .omp-composer:is(:not([data-idle]):focus-within, [data-drag-over])::before {
     border-color: Highlight;
   }
 }
@@ -138,20 +138,19 @@
   }
 }
 
-/* Dragging OS files over the composer highlights the outline with the same accent as focus. */
-.omp-composer[data-drag-over]::before {
-  border-color: var(--omp-composer-accent);
-  box-shadow: 0 0 8px 1px color-mix(in srgb, var(--omp-accent-start) 40%, transparent);
+/* Says which dropped files were left out, or that a message with dropped files was not sent. */
+.omp-composer-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--omp-s1);
+  color: var(--omp-error-fg);
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
 }
 
-:is(.vscode-high-contrast, .vscode-high-contrast-light) .omp-composer[data-drag-over]::before {
-  box-shadow: none;
-}
-
-@media (forced-colors: active) {
-  .omp-composer[data-drag-over]::before {
-    border-color: Highlight;
-  }
+.omp-composer-notice > .omp-chip-remove {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
 }
 
 /* ── Folded composer ──────────────────────────────────────────────────── */
