@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Pasquale Convertini <pasqualeconvertini95@gmail.com>
 
-import * as l10n from "@vscode/l10n";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { isSupportedDroppedImage } from "./use-composer-draft";
 
@@ -16,21 +15,18 @@ function hasDraggedFiles(event: DragEvent<HTMLElement>): boolean {
 }
 
 /**
- * Drag-and-drop state, notice, and event handlers returned by {@link useImageDrop}.
+ * Drag-and-drop state and event handlers returned by {@link useImageDrop}.
  */
-export interface ImageDropState {
+interface ImageDropState {
   // Whether OS files are currently dragged over the drop target.
   readonly isDragOver: boolean;
-  // Status message shown after dropping unsupported files.
-  readonly dropNotice: string | undefined;
-  // Clears the current drop notice.
-  readonly dismissNotice: () => void;
   // Event handlers to spread onto the composer root element.
   readonly handlers: {
     readonly onDragEnter: (event: DragEvent<HTMLElement>) => void;
     readonly onDragOver: (event: DragEvent<HTMLElement>) => void;
     readonly onDragLeave: (event: DragEvent<HTMLElement>) => void;
     readonly onDropCapture: (event: DragEvent<HTMLElement>) => void;
+    readonly onDrop: (event: DragEvent<HTMLElement>) => void;
   };
 }
 
@@ -38,37 +34,32 @@ export interface ImageDropState {
  * Manages OS drag-and-drop of supported raster images onto the composer.
  *
  * Tracks nested element crossings so the drop highlight stays active inside
- * child elements, attaches supported images, and shows a dismissible notice
- * pointing to the + button for any other dropped file (including SVG).
+ * child elements and attaches supported raster images. Drops with no supported
+ * raster images fall through to the message box so text files and SVG markup
+ * can be inserted as text; mixed drops attach only the supported images.
  *
  * @param options drop eligibility and callbacks for attaching and focusing
- * @returns the drag highlight state, optional notice, dismiss action, and event handlers
+ * @returns the drag highlight state and event handlers
  */
 export function useImageDrop({
   canDrop,
-  shouldClearNotice,
   onAttachImages,
   onFocusInput,
 }: {
   canDrop: boolean;
-  shouldClearNotice: boolean;
   onAttachImages: (files: readonly File[]) => void;
   onFocusInput: () => void;
 }): ImageDropState {
   const dragDepthRef = useRef(0);
   const [isDragOver, setIsDragOver] = useState(false);
-  const [dropNotice, setDropNotice] = useState<string>();
 
-  // Clear any active drop highlight or notice when the target can no longer accept images.
+  // Clear any active drop highlight when the target can no longer accept images.
   useEffect(() => {
     if (!canDrop) {
       dragDepthRef.current = 0;
       setIsDragOver(false);
     }
-    if (shouldClearNotice) {
-      setDropNotice(undefined);
-    }
-  }, [canDrop, shouldClearNotice]);
+  }, [canDrop]);
 
   /**
    * Highlights the composer while OS files enter it, tracking nested child crossings.
@@ -115,7 +106,7 @@ export function useImageDrop({
   };
 
   /**
-   * Attaches supported dropped images and shows a notice for any other dropped file.
+   * Attaches supported dropped images and leaves non-raster drops to the message box.
    *
    * @param event the drop event on the composer surface
    */
@@ -124,52 +115,51 @@ export function useImageDrop({
     dragDepthRef.current = 0;
     setIsDragOver(false);
 
-    // Let non-file drops such as dragged text behave normally.
+    // Let non-file drops behave normally.
     const files = Array.from(event.dataTransfer?.files ?? []);
     if (!hasDraggedFiles(event) && files.length === 0) {
       return;
     }
+
+    // Let drops with no supported raster images fall through to the message box.
+    const supported = files.filter(isSupportedDroppedImage);
+    if (supported.length === 0) {
+      return;
+    }
+
+    // Always block the message box from reading raster image bytes as text.
+    // Mixed drops attach only the supported images and skip the other files.
     event.preventDefault();
     if (!canDrop) {
       return;
     }
-
-    // Separate supported raster images from every other file, including SVG.
-    const supported: File[] = [];
-    const unsupported: File[] = [];
-    for (const file of files) {
-      if (isSupportedDroppedImage(file)) {
-        supported.push(file);
-      } else {
-        unsupported.push(file);
-      }
-    }
-
-    // Attach valid images and explain how to attach unsupported files via the + button.
-    if (supported.length > 0) {
-      onAttachImages(supported);
-    }
-    if (unsupported.length > 0) {
-      setDropNotice(
-        l10n.t(
-          "Only PNG, JPEG, GIF, and WebP images can be dropped. Use the + button to attach other files.",
-        ),
-      );
-    } else if (supported.length > 0) {
-      setDropNotice(undefined);
-    }
+    onAttachImages(supported);
     onFocusInput();
+  };
+
+  /**
+   * Absorbs file drops that land outside the message box after dragover accepted them.
+   *
+   * @param event the bubbled drop event on the composer surface
+   */
+  const onDrop = (event: DragEvent<HTMLElement>) => {
+    if (event.defaultPrevented) {
+      return;
+    }
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    if (canDrop && (hasDraggedFiles(event) || files.length > 0)) {
+      event.preventDefault();
+    }
   };
 
   return {
     isDragOver,
-    dropNotice,
-    dismissNotice: () => setDropNotice(undefined),
     handlers: {
       onDragEnter,
       onDragOver,
       onDragLeave,
       onDropCapture,
+      onDrop,
     },
   };
 }

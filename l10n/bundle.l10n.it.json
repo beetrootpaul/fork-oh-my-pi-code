@@ -600,7 +600,5 @@
   "Show less": "Mostra meno",
   "{0} more lines": "Altre {0} righe",
   "Created": "Creato",
-  "Deleted": "Eliminato",
-  "Dismiss message": "Chiudi messaggio",
-  "Only PNG, JPEG, GIF, and WebP images can be dropped. Use the + button to attach other files.": "È possibile trascinare solo immagini PNG, JPEG, GIF e WebP. Usa il pulsante + per allegare altri file."
+  "Deleted": "Eliminato"
 }

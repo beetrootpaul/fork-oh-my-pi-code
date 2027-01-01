@@ -600,7 +600,5 @@
   "Show less": "收起",
   "{0} more lines": "另外 {0} 行",
   "Created": "已创建",
-  "Deleted": "已删除",
-  "Dismiss message": "关闭消息",
-  "Only PNG, JPEG, GIF, and WebP images can be dropped. Use the + button to attach other files.": "仅支持拖放 PNG、JPEG、GIF 和 WebP 图片。要附加其他文件，请使用 + 按钮。"
+  "Deleted": "已删除"
 }

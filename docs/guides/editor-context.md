@@ -46,7 +46,7 @@ Add a file from the chat without switching to the editor.
 
 - Type ++at++ and choose a workspace file.
 - Click **+** in the dock to attach a file.
-- Hold ++shift++ and drop PNG, JPEG, GIF or WebP images from your system onto the message box to attach them. Dropping any other file, including SVG, shows a message pointing to **+** button.
+- Hold ++shift++ and drop PNG, JPEG, GIF or WebP images from your system onto the message box to attach them. Dropping text files, such as SVG or plain text, inserts their content into the message box.
 - Click the active file suggestion above the input area to attach the file currently open in the editor.
 
 The file open in your editor is not added to your message unless you attach it. An attached file goes with your next message only, then it is removed.

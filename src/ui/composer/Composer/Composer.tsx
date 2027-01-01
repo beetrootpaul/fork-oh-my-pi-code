@@ -196,8 +196,7 @@ export const Composer = memo(function Composer({
     isNavigating ||
     dictationState !== undefined;
   const imageDrop = useImageDrop({
-    canDrop: isMainScope && !isTopicMode && !isReadOnly,
-    shouldClearNotice: subagentId !== undefined || isTopicMode,
+    canDrop: isMainScope && !isReadOnly,
     onAttachImages: draft.attachImages,
     onFocusInput: () => inputRef.current?.focus(),
   });
@@ -531,17 +530,6 @@ export const Composer = memo(function Composer({
         />
       ) : null}
       {!isReadOnly && !isTopicMode ? <CompletionPalette palette={palette} /> : null}
-      {imageDrop.dropNotice && subagentId === undefined && !isTopicMode ? (
-        <div className="omp-drop-notice" role="status">
-          <span>{imageDrop.dropNotice}</span>
-          <ChipAction
-            icon="close"
-            aria-label={l10n.t("Dismiss message")}
-            title={l10n.t("Dismiss message")}
-            onClick={imageDrop.dismissNotice}
-          />
-        </div>
-      ) : null}
       <MessageInput
         text={dictationState === undefined ? draft.text : (dictation?.text ?? "")}
         readOnly={isReadOnly}

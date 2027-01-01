@@ -154,17 +154,6 @@
   }
 }
 
-/* Inline status line shown when an unsupported file is dropped onto the composer. */
-.omp-drop-notice {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--omp-s2);
-  padding: var(--omp-s1) var(--omp-s2);
-  font-size: var(--omp-control-font-size);
-  color: var(--omp-description-fg);
-}
-
 /* ── Folded composer ──────────────────────────────────────────────────── */
 
 /* In a pane that is not the focused one, the input folds to one line, so the transcript gets

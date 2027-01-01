@@ -600,7 +600,5 @@
   "Show less": "Afficher moins",
   "{0} more lines": "{0} lignes de plus",
   "Created": "Créé",
-  "Deleted": "Supprimé",
-  "Dismiss message": "Fermer le message",
-  "Only PNG, JPEG, GIF, and WebP images can be dropped. Use the + button to attach other files.": "Seules les images PNG, JPEG, GIF et WebP peuvent être déposées. Utilisez le bouton + pour joindre d'autres fichiers."
+  "Deleted": "Supprimé"
 }
